@@ -1,3 +1,4 @@
+import { generateExample } from "./gemini";
 import { comparison, db } from "../../model";
 const jobs = [
   "Explain today's changes vs yesterday and prior week. Give 2 short observations and a doctor question.",
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
   if (!db || !auth?.startsWith("Bearer ")) return fail(401);
   const { data: identity, error } = await db.auth.getUser(auth.slice(7));
   if (error || !identity.user) return fail(401);
-  if (!key?.trim()) return fail(503, "configuration");
+
   if (
     new URL(req.headers.get("origin") || req.url).host !==
       req.headers.get("host") ||
@@ -24,7 +25,24 @@ export async function POST(req: Request) {
   try {
     const raw = await req.text();
     if (raw.length > 7100000) return fail(413);
-    const { kind, data, question, hi, upload } = JSON.parse(raw);
+    while (calls.length && calls[0] < Date.now() - 60000) calls.shift();
+    if (calls.length >= 12) return fail(429);
+    calls.push(Date.now());
+
+    const payload = JSON.parse(raw);
+    const { kind, data, question, hi, upload } = payload;
+    if (payload.provider === "gemini-demo") {
+      if (
+        typeof hi !== "boolean" ||
+        Object.keys(payload).some(
+          (k) => !["kind", "hi", "provider"].includes(k),
+        )
+      )
+        return fail(400);
+      return await generateExample(kind, hi);
+    }
+    if (!key?.trim()) return fail(503, "configuration");
+
     if (
       JSON.stringify(data).length > 30000 ||
       ![0, 1, 2, 3].includes(kind) ||
@@ -57,9 +75,6 @@ export async function POST(req: Request) {
         },
       ];
     }
-    while (calls.length && calls[0] < Date.now() - 60000) calls.shift();
-    if (calls.length >= 12) return fail(429);
-    calls.push(Date.now());
     const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
     const res = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",

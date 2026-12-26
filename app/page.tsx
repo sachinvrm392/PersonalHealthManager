@@ -35,6 +35,7 @@ import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
 
 export default function Manager() {
   const [checking, setChecking] = useState(true);
+  const [example, setExample] = useState(false);
   const [profile, setProfile] = useState(null),
     [user, setUser] = useState(null),
     [screen, open] = useState(0),
@@ -189,8 +190,8 @@ export default function Manager() {
   function requestError(status: number, reason?: string) {
     if (reason === "quota")
       return t(
-        "AI paused because the app’s OpenAI credits are exhausted.",
-        "ऐप के OpenAI क्रेडिट समाप्त हो गए हैं।",
+        "AI paused because the app’s OpenAI credits are exhausted. Try Ask AI → Gemini demo with sample data.",
+        "ऐप के OpenAI क्रेडिट समाप्त हो गए हैं। AI से पूछें → Gemini डेमो चुनें।",
       );
     if (reason === "configuration")
       return t(
@@ -256,14 +257,14 @@ export default function Manager() {
           "कल से तुलना के लिए समान माप उपलब्ध नहीं हैं।",
         );
   }
-  async function analyze(kind, current = profile) {
-    if (busy || !current.ai || !trial) return;
+  async function analyze(kind, current = profile, sample = false) {
+    if (busy || (!sample && !current.ai) || !trial) return;
     loading(true);
     notify("");
     respond("");
     try {
       let upload;
-      if (kind === 3) {
+      if (!sample && kind === 3) {
         if (
           !permission ||
           !file ||
@@ -279,7 +280,7 @@ export default function Manager() {
         });
       }
       const data =
-        kind === 3 || (kind === 1 && !include)
+        sample || kind === 3 || (kind === 1 && !include)
           ? []
           : current.rows
               .filter(
@@ -297,13 +298,17 @@ export default function Manager() {
           Authorization: "Bearer " + token,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          kind,
-          data,
-          question: kind === 1 ? question : "",
-          hi,
-          upload,
-        }),
+        body: JSON.stringify(
+          sample
+            ? { provider: "gemini-demo", kind, hi }
+            : {
+                kind,
+                data,
+                question: kind === 1 ? question : "",
+                hi,
+                upload,
+              },
+        ),
       });
       const result = await response.json().catch(() => ({}));
       if (result.id) {
@@ -320,10 +325,17 @@ export default function Manager() {
       }
 
       if (!response.ok || !result.answer) {
-        notify(requestError(response.status, result.reason));
+        notify(
+          sample && response.status !== 429 && response.status !== 401
+            ? t(
+                "Gemini could not complete the demo. Check the Gemini key and model access.",
+                "Gemini डेमो उपलब्ध नहीं है। कुंजी और मॉडल जाँचें।",
+              )
+            : requestError(response.status, result.reason),
+        );
         return;
       }
-      if (kind === 1 || kind === 3) respond(result.answer);
+      if (sample || kind === 1 || kind === 3) respond(result.answer);
       else
         await persist({
           ...current,
@@ -566,6 +578,14 @@ export default function Manager() {
                 </div>
               );
             })}
+            {Array.from(
+              new Set<string>(cost.map((c) => c.model).filter(Boolean)),
+            ).map((model) => (
+              <div key={model} className="row">
+                <span>{model}</span>
+                <b>{sum(cost.filter((c) => c.model === model))}</b>
+              </div>
+            ))}
             {cost.length > 0 && (
               <small>
                 {cost[0].model} · {actions[cost[0].kind]}{" "}
@@ -1021,24 +1041,70 @@ export default function Manager() {
           <div className="columns">
             <article>
               <button
-                aria-pressed={!uploadMode}
+                disabled={busy}
+                aria-pressed={!uploadMode && !example}
                 onClick={() => {
+                  setExample(false);
+                  notify("");
                   mode(false);
                   respond("");
                 }}
               >
-                {menu[4]}
+                OpenAI · {menu[4]}
               </button>
               <button
-                aria-pressed={uploadMode}
+                disabled={busy}
+                aria-pressed={uploadMode && !example}
                 onClick={() => {
+                  setExample(false);
+                  notify("");
                   mode(true);
                   respond("");
                 }}
               >
                 {t("Understand my report", "रिपोर्ट समझें")}
               </button>
-              {uploadMode ? (
+              <button
+                disabled={busy}
+                aria-pressed={example}
+                onClick={() => {
+                  setExample(true);
+                  mode(false);
+                  respond("");
+                  notify("");
+                }}
+              >
+                {t("Gemini demo", "Gemini डेमो")}
+              </button>
+              {example ? (
+                <>
+                  <h3>Gemini 3.1 Flash-Lite</h3>
+                  <p>
+                    {t(
+                      "Fictional examples only. Choose a preset to send to Gemini. Your records, messages and files stay out of the request.",
+                      "केवल काल्पनिक उदाहरण। Gemini को भेजने के लिए एक उदाहरण चुनें। आपके रिकॉर्ड, संदेश और फ़ाइलें नहीं भेजी जाएँगी।",
+                    )}
+                  </p>
+                  {[
+                    t(
+                      "Compare two sample check-ins",
+                      "दो काल्पनिक जाँचों की तुलना",
+                    ),
+                    t("What is COPD?", "COPD क्या है?"),
+                    t("Summarize a sample week", "काल्पनिक सप्ताह का सारांश"),
+                    t("Explain a sample report", "काल्पनिक रिपोर्ट समझें"),
+                  ].map((label, i) => (
+                    <button
+                      className="link"
+                      disabled={busy || !trial}
+                      key={i}
+                      onClick={() => analyze(i, profile, true)}
+                    >
+                      {label} <ArrowRight />
+                    </button>
+                  ))}
+                </>
+              ) : uploadMode ? (
                 <>
                   <p>
                     {t(
@@ -1120,7 +1186,7 @@ export default function Manager() {
                   </button>
                 </>
               )}
-              {!aiEnabled && (
+              {!example && !aiEnabled && (
                 <p>
                   {t(
                     "Check AI consent and trial in Profile.",
@@ -1132,7 +1198,9 @@ export default function Manager() {
             <article className="accent">
               <h3>
                 <Sparkles />
-                {t("AI response", "AI उत्तर")}
+                {example
+                  ? t("Gemini · Fictional demo", "Gemini · काल्पनिक डेमो")
+                  : t("AI response", "AI उत्तर")}
               </h3>
               <p>
                 {reply ||
@@ -1148,7 +1216,7 @@ export default function Manager() {
                   {t("I reviewed this · Save", "समीक्षा की · सहेजें")}
                 </button>
               )}
-              <p>{profile.reviewed}</p>
+              {!example && <p>{profile.reviewed}</p>}
             </article>
           </div>
         )}
