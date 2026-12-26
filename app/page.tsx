@@ -35,6 +35,8 @@ import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
 
 export default function Manager() {
   const [checking, setChecking] = useState(true);
+  const [limited, setLimited] = useState(false);
+  const [localReply, setLocalReply] = useState(false);
   const [example, setExample] = useState(false);
   const [profile, setProfile] = useState(null),
     [user, setUser] = useState(null),
@@ -188,11 +190,6 @@ export default function Manager() {
   }
 
   function requestError(status: number, reason?: string) {
-    if (reason === "quota")
-      return t(
-        "AI paused because the app’s OpenAI credits are exhausted. Try Ask AI → Gemini demo with sample data.",
-        "ऐप के OpenAI क्रेडिट समाप्त हो गए हैं। AI से पूछें → Gemini डेमो चुनें।",
-      );
     if (reason === "configuration")
       return t(
         "AI setup is incomplete. The app owner needs to check the OpenAI key and model.",
@@ -247,6 +244,22 @@ export default function Manager() {
         "\n" +
         changes.join("\n")
       );
+    if (today && !rows.some((r) => r.date === day(1)))
+      return [
+        t(
+          "Today’s entries · No record yesterday",
+          "आज की जाँच · कल की जाँच उपलब्ध नहीं",
+        ),
+        ...fields
+          .filter(([key]) => today[key])
+          .map(
+            ([key, en, local, unit]) =>
+              t(en, local) +
+              " · " +
+              translate(today[key]) +
+              (typeof unit === "string" ? " " + unit : ""),
+          ),
+      ].join("\n");
     return stats.some((s) => s.current && s.yesterday)
       ? t(
           "Matching readings are unchanged from yesterday.",
@@ -257,11 +270,105 @@ export default function Manager() {
           "कल से तुलना के लिए समान माप उपलब्ध नहीं हैं।",
         );
   }
+
+  function weeklySummary(records) {
+    const days = records
+      .filter((r) => r.date >= day(6) && r.date <= day())
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (!days.length)
+      return t("No check-ins this week.", "इस सप्ताह कोई जाँच नहीं है।");
+    const lines = [
+      t("Calculated from", "गणना के लिए दर्ज दिन") +
+        " " +
+        days.length +
+        "/7 " +
+        t("days", "दिन"),
+    ];
+    for (const [key, en, local, unit] of fields) {
+      const recorded = days.filter(
+        (r) =>
+          r[key] !== undefined &&
+          r[key] !== null &&
+          r[key] !== "" &&
+          r[key] !== "Unsure",
+      );
+      if (!recorded.length) continue;
+      const show = (r) =>
+        r.date.slice(5) +
+        " · " +
+        translate(r[key]) +
+        (typeof unit === "string" ? " " + unit : "");
+      const first = show(recorded[0]);
+      const last = recorded.length > 1 ? " → " + show(recorded.at(-1)) : "";
+      lines.push(t(en, local) + " — " + first + last);
+    }
+    return lines.join("\n");
+  }
+  function offlineQuestion() {
+    const q = question
+      .trim()
+      .toLowerCase()
+      .replace(/[?？]+$/, "")
+      .trim();
+    if (["what is copd", "copd क्या है", "copd"].includes(q))
+      return t(
+        "COPD stands for chronic obstructive pulmonary disease. Damage to the lungs or airways can restrict airflow and make breathing harder.",
+        "COPD फेफड़ों की एक दीर्घकालिक बीमारी है। फेफड़ों या श्वास नलियों में क्षति से हवा का प्रवाह कम हो सकता है और साँस लेना कठिन हो सकता है।",
+      );
+    if (
+      [
+        "what does spo₂ mean",
+        "what does spo2 mean",
+        "ऑक्सीजन स्तर क्या है",
+        "spo2",
+        "spo₂",
+      ].includes(q)
+    )
+      return t(
+        "SpO₂ is a pulse oximeter’s estimate of blood oxygen saturation, shown as a percentage.",
+        "SpO₂ पल्स ऑक्सीमीटर से मापी गई खून में ऑक्सीजन संतृप्ति का अनुमान है, जो प्रतिशत में दिखता है।",
+      );
+    if (["what should i ask my doctor", "डॉक्टर से क्या पूछूँ"].includes(q))
+      return t(
+        "Which changes should I track? When should I call you? Can we review my written COPD plan together?",
+        "मुझे कौन से बदलाव दर्ज करने चाहिए? आपको कब फ़ोन करूँ? क्या हम मेरी लिखित COPD योजना देख सकते हैं?",
+      );
+    if (["what changed this week", "इस सप्ताह क्या बदला"].includes(q))
+      return include
+        ? weeklySummary(rows)
+        : t(
+            "Select Include recent records and notes, then send again to compare this week’s entries on this device.",
+            "स्थानीय तुलना के लिए हाल के रिकॉर्ड शामिल करें और फिर से भेजें।",
+          );
+    return t(
+      "Custom answers require OpenAI credits. Choose a suggested question for a built-in answer.",
+      "अपने प्रश्न के लिए OpenAI क्रेडिट चाहिए। उपलब्ध उत्तर के लिए सुझाया गया सवाल चुनें।",
+    );
+  }
+  function useFallback(kind) {
+    setLimited(true);
+    if (kind === 1) {
+      setLocalReply(true);
+      respond(offlineQuestion());
+    }
+    if (kind === 3)
+      notify(
+        t(
+          "Report reading requires OpenAI credits. Your file was not analyzed.",
+          "रिपोर्ट पढ़ने के लिए OpenAI क्रेडिट चाहिए। फ़ाइल का विश्लेषण नहीं हुआ।",
+        ),
+      );
+  }
   async function analyze(kind, current = profile, sample = false) {
     if (busy || (!sample && !current.ai) || !trial) return;
-    loading(true);
     notify("");
     respond("");
+    setLocalReply(false);
+    if (limited && !sample) {
+      useFallback(kind);
+      return;
+    }
+    loading(true);
     try {
       let upload;
       if (!sample && kind === 3) {
@@ -325,6 +432,10 @@ export default function Manager() {
       }
 
       if (!response.ok || !result.answer) {
+        if (!sample && result.reason === "quota") {
+          useFallback(kind);
+          return;
+        }
         notify(
           sample && response.status !== 429 && response.status !== 401
             ? t(
@@ -335,6 +446,7 @@ export default function Manager() {
         );
         return;
       }
+      if (!sample) setLimited(false);
       if (sample || kind === 1 || kind === 3) respond(result.answer);
       else
         await persist({
@@ -654,6 +766,29 @@ export default function Manager() {
             )}
           </article>
         )}
+        {limited &&
+          [2, 3, 4].includes(screen) &&
+          !(screen === 4 && example) && (
+            <div className="row" role="status">
+              <small>
+                {t(
+                  "Local mode · OpenAI credits exhausted. Calculations and built-in answers use no tokens.",
+                  "स्थानीय मोड · OpenAI क्रेडिट समाप्त। गणना और उपलब्ध उत्तर बिना टोकन के चल रहे हैं।",
+                )}
+              </small>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setLimited(false);
+                  notify("");
+                  respond("");
+                  setLocalReply(false);
+                }}
+              >
+                {t("Re-enable OpenAI", "OpenAI फिर चालू करें")}
+              </button>
+            </div>
+          )}
         {(message || busy) && (
           <div className="notice" role="status">
             {busy ? t("Processing…", "प्रक्रिया जारी…") : message}
@@ -933,7 +1068,7 @@ export default function Manager() {
                         ))}
                 </p>
                 <button
-                  disabled={busy || !today || !aiEnabled}
+                  disabled={busy || !today || !aiEnabled || limited}
                   onClick={() => analyze(0)}
                 >
                   {t("Analyze today’s inputs", "आज के आँकड़ों का विश्लेषण")}
@@ -1007,16 +1142,9 @@ export default function Manager() {
                     </div>
                   );
                 })}
-                <p>
-                  {answer(2) ||
-                    (week.length > 0 &&
-                      t(
-                        "Recorded data · No AI summary yet",
-                        "दर्ज आँकड़े · AI सारांश अभी उपलब्ध नहीं है",
-                      ))}
-                </p>
+                <p>{answer(2) || weeklySummary(week)}</p>
                 <button
-                  disabled={!week.length || !aiEnabled || busy}
+                  disabled={!week.length || !aiEnabled || busy || limited}
                   className="primary"
                   onClick={() => analyze(2)}
                 >
@@ -1050,7 +1178,9 @@ export default function Manager() {
                   respond("");
                 }}
               >
-                OpenAI · {menu[4]}
+                {limited
+                  ? t("Quick answers", "त्वरित उत्तर")
+                  : "OpenAI · " + menu[4]}
               </button>
               <button
                 disabled={busy}
@@ -1200,7 +1330,9 @@ export default function Manager() {
                 <Sparkles />
                 {example
                   ? t("Gemini · Fictional demo", "Gemini · काल्पनिक डेमो")
-                  : t("AI response", "AI उत्तर")}
+                  : localReply && !uploadMode
+                    ? t("Built-in answer · No AI", "स्थानीय उत्तर · बिना AI")
+                    : t("AI response", "AI उत्तर")}
               </h3>
               <p>
                 {reply ||
