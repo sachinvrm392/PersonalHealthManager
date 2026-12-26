@@ -31,6 +31,18 @@ export async function POST(req: Request) {
 
     const payload = JSON.parse(raw);
     const { kind, data, question, hi, upload } = payload;
+    if (payload.provider === "gemini") {
+      if (
+        typeof hi !== "boolean" ||
+        !Number.isInteger(payload.topic) ||
+        ![0, 1, 2].includes(kind) ||
+        Object.keys(payload).some(
+          (k) => !["provider", "topic", "kind", "hi"].includes(k),
+        )
+      )
+        return fail(400);
+      return await generateExample(kind, hi, payload.topic);
+    }
     if (payload.provider === "gemini-demo") {
       if (
         typeof hi !== "boolean" ||

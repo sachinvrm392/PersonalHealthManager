@@ -225,7 +225,9 @@ export default function Manager() {
       "AI सेवा से उत्तर नहीं मिला। फिर प्रयास करें।",
     );
   }
-  function recordedSummary() {
+  function recordedSummary(rows = profile.rows) {
+    const stats = comparison(rows);
+    const today = rows.find((r) => r.date === day());
     const changes = stats.flatMap(({ current, yesterday, delta }, i) => {
       if (!current || !yesterday || current === yesterday) return [];
       const [, en, local, unit] = fields[i];
@@ -359,12 +361,40 @@ export default function Manager() {
         ),
       );
   }
+
+  function topicFor(kind) {
+    if (kind === 0) return 0;
+    if (kind === 2) return 4;
+    if (kind !== 1) return null;
+    const q = question
+      .trim()
+      .toLowerCase()
+      .replace(/[?？]+$/, "")
+      .trim();
+    if (["what is copd", "copd क्या है", "copd"].includes(q)) return 1;
+    if (
+      [
+        "what does spo₂ mean",
+        "what does spo2 mean",
+        "ऑक्सीजन स्तर क्या है",
+        "spo2",
+        "spo₂",
+      ].includes(q)
+    )
+      return 2;
+    if (["what should i ask my doctor", "डॉक्टर से क्या पूछूँ"].includes(q)) return 3;
+    if (include && ["what changed this week", "इस सप्ताह क्या बदला"].includes(q))
+      return 4;
+    return null;
+  }
   async function analyze(kind, current = profile, sample = false) {
     if (busy || (!sample && !current.ai) || !trial) return;
     notify("");
     respond("");
     setLocalReply(false);
-    if (limited && !sample) {
+    const topic = topicFor(kind);
+    let fallback = limited && !sample;
+    if (fallback && topic === null) {
       useFallback(kind);
       return;
     }
@@ -387,7 +417,7 @@ export default function Manager() {
         });
       }
       const data =
-        sample || kind === 3 || (kind === 1 && !include)
+        fallback || sample || kind === 3 || (kind === 1 && !include)
           ? []
           : current.rows
               .filter(
@@ -399,25 +429,39 @@ export default function Manager() {
         location.reload();
         return;
       }
-      const response = await fetch("/api/ai", {
-        method: "POST",
-        headers: {
-          Authorization: "Bearer " + token,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(
-          sample
-            ? { provider: "gemini-demo", kind, hi }
-            : {
-                kind,
-                data,
-                question: kind === 1 ? question : "",
-                hi,
-                upload,
-              },
-        ),
-      });
-      const result = await response.json().catch(() => ({}));
+      const send = (useGemini: boolean) =>
+        fetch("/api/ai", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + token,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(
+            useGemini
+              ? { provider: "gemini", kind, hi, topic }
+              : sample
+                ? { provider: "gemini-demo", kind, hi }
+                : {
+                    kind,
+                    data,
+                    question: kind === 1 ? question : "",
+                    hi,
+                    upload,
+                  },
+          ),
+        });
+      let response = await send(fallback);
+      let result = await response.json().catch(() => ({}));
+      if (!sample && !fallback && result.reason === "quota") {
+        setLimited(true);
+        if (topic === null) {
+          useFallback(kind);
+          return;
+        }
+        fallback = true;
+        response = await send(true);
+        result = await response.json().catch(() => ({}));
+      }
       if (result.id) {
         localStorage.setItem(
           "phm-cost:" + user.id + ":" + result.id,
@@ -432,7 +476,13 @@ export default function Manager() {
       }
 
       if (!response.ok || !result.answer) {
-        if (!sample && result.reason === "quota") {
+        if (fallback && response.status !== 401) {
+          notify(
+            t(
+              "Gemini unavailable. Showing local results.",
+              "Gemini उपलब्ध नहीं। स्थानीय परिणाम देखें।",
+            ),
+          );
           useFallback(kind);
           return;
         }
@@ -446,7 +496,24 @@ export default function Manager() {
         );
         return;
       }
-      if (!sample) setLimited(false);
+      if (fallback) {
+        const local =
+          topic === 0
+            ? recordedSummary(current.rows)
+            : topic === 4
+              ? weeklySummary(current.rows)
+              : "";
+        const text = result.answer.replaceAll("[[DATA]]", "").trim();
+        result.answer = local
+          ? t("Calculated on this device", "स्थानीय गणना") +
+            "\n" +
+            local +
+            "\n\n" +
+            t("Gemini · Suggested questions", "Gemini · सुझाए गए सवाल") +
+            "\n" +
+            text
+          : "Gemini · " + text;
+      } else if (!sample) setLimited(false);
       if (sample || kind === 1 || kind === 3) respond(result.answer);
       else
         await persist({
@@ -772,8 +839,8 @@ export default function Manager() {
             <div className="row" role="status">
               <small>
                 {t(
-                  "Local mode · OpenAI credits exhausted. Calculations and built-in answers use no tokens.",
-                  "स्थानीय मोड · OpenAI क्रेडिट समाप्त। गणना और उपलब्ध उत्तर बिना टोकन के चल रहे हैं।",
+                  "Gemini fallback · Only preset topics go to Gemini. Personal summaries use local calculations.",
+                  "Gemini को केवल तय विषय भेजे जाते हैं। व्यक्तिगत आँकड़ों की गणना स्थानीय है।",
                 )}
               </small>
               <button
@@ -1068,7 +1135,7 @@ export default function Manager() {
                         ))}
                 </p>
                 <button
-                  disabled={busy || !today || !aiEnabled || limited}
+                  disabled={busy || !today || !aiEnabled}
                   onClick={() => analyze(0)}
                 >
                   {t("Analyze today’s inputs", "आज के आँकड़ों का विश्लेषण")}
@@ -1144,7 +1211,7 @@ export default function Manager() {
                 })}
                 <p>{answer(2) || weeklySummary(week)}</p>
                 <button
-                  disabled={!week.length || !aiEnabled || busy || limited}
+                  disabled={!week.length || !aiEnabled || busy}
                   className="primary"
                   onClick={() => analyze(2)}
                 >
@@ -1179,8 +1246,8 @@ export default function Manager() {
                 }}
               >
                 {limited
-                  ? t("Quick answers", "त्वरित उत्तर")
-                  : "OpenAI · " + menu[4]}
+                  ? t("Gemini · Quick answers", "Gemini · त्वरित उत्तर")
+                  : menu[4]}
               </button>
               <button
                 disabled={busy}
