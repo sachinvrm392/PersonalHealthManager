@@ -10,7 +10,7 @@ export async function POST(req: Request) {
     Response.json({ unavailable: true }, { status });
   if (!key) return fail(503);
   if (
-    new URL(req.url).host !== req.headers.get("host") ||
+    new URL(req.headers.get("origin") || req.url).host !== req.headers.get("host") ||
     !req.headers.get("content-type")?.includes("application/json")
   )
     return fail(403);
@@ -69,3 +69,4 @@ export async function POST(req: Request) {
     return fail(502);
   }
 }
+
