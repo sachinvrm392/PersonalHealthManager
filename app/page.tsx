@@ -1,587 +1,1287 @@
 "use client";
 import { useEffect, useState } from "react";
 import {
-  Activity,
-  House,
+  LayoutDashboard,
+  ClipboardPlus,
   Sparkles,
   ChartNoAxesCombined,
-  ChevronDown,
-  Wind,
+  MessagesSquare,
+  BookOpen,
+  UserRound,
+  HeartPulse,
+  Thermometer,
+  Activity,
+  Droplets,
+  ArrowRight,
   Zap,
+  Phone,
+  Wind,
+  Globe,
+  ChevronDown,
+  LogIn,
+  FileText,
+  Check,
 } from "lucide-react";
 import {
-  LineChart,
-  Line,
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  Tooltip,
   XAxis,
   YAxis,
-  Tooltip,
-  ResponsiveContainer,
+  CartesianGrid,
 } from "recharts";
-const day = (i = 0) =>
-  new Date(Date.now() + 19800000 - i * 86400000).toISOString().slice(0, 10);
-const blank = {
-  date: "",
-  oxygen: "",
-  pulse: "",
-  breath: "",
-  cough: "",
-  mucus: "",
-  uses: "",
-  notes: "",
-  urgent: false,
-};
-type Entry = typeof blank;
-const seed = () =>
-  Array.from({ length: 7 }, (_, i) => ({
-    ...blank,
-    date: day(i + 1),
-    oxygen: String(95 + (i % 3)),
-    pulse: String(79 - i),
-    breath: "Mild",
-    cough: i < 2 ? "Moderate" : "Mild",
-    mucus: "Clear",
-    uses: "1",
-  }));
-function ledger() {
-  return Object.keys(localStorage)
-    .filter((k) => k.startsWith("phm-cost:"))
-    .map((k) => JSON.parse(localStorage[k]))
-    .sort((a, b) => b.time - a.time);
-}
-export default function Page() {
-  const [page, P] = useState(0),
-    [hi, H] = useState(false),
-    [rows, R] = useState<Entry[]>([]),
-    [form, F] = useState(blank),
-    [cost, C] = useState<any[]>([]),
-    [busy, B] = useState(false),
-    [q, Q] = useState(""),
-    [answers, A] = useState<Record<string, string>>({}),
-    [err, E] = useState(false),
-    [ready, D] = useState(false);
-  const t = (a: string, b: string) => (hi ? b : a);
-  function save(k: string, v: unknown) {
-    try {
-      localStorage.setItem(k, JSON.stringify(v));
-    } catch {
-      E(true);
-    }
-  }
+import {
+  db,
+  day,
+  demo,
+  comparison,
+  fields,
+  severity,
+  hindi,
+  ledger,
+} from "./model";
+
+export default function Manager() {
+  const [profile, setProfile] = useState(null),
+    [user, setUser] = useState(null),
+    [screen, open] = useState(0),
+    [step, setStep] = useState(0),
+    [form, edit] = useState<Record<string,any>>({}),
+    [hi, language] = useState(false),
+    [message, notify] = useState(""),
+    [cost, count] = useState([]),
+    [busy, loading] = useState(false),
+    [range, period] = useState(7),
+    [question, ask] = useState(""),
+    [include, context] = useState(false),
+    [file, select] = useState(null),
+    [permission, allow] = useState(false),
+    [uploadMode, mode] = useState(false),
+    [reply, respond] = useState(""),
+    [trial, days] = useState(15),
+    [metric, measure] = useState(0);
+  const t = (a, b) => (hi ? b : a);
+  const translate = (v) => (hi ? hindi[v] || v : v);
+  const menu = hi
+    ? [
+        "डैशबोर्ड",
+        "दैनिक जाँच",
+        "AI विश्लेषण",
+        "इतिहास और रिपोर्ट",
+        "AI से पूछें",
+        "सीखें",
+        "प्रोफ़ाइल",
+      ]
+    : [
+        "Dashboard",
+        "Daily check-in",
+        "AI insights",
+        "History & reports",
+        "Ask AI",
+        "Learn",
+        "Profile",
+      ];
+  const actions = hi
+    ? ["विश्लेषण", "चैट", "साप्ताहिक रिपोर्ट", "फ़ाइल"]
+    : ["Analysis", "Chat", "Weekly report", "Upload"];
+  const failure = t(
+    "Could not save. Please retry.",
+    "सहेजा नहीं गया। फिर प्रयास करें।",
+  );
   useEffect(() => {
-    try {
-      const records: Entry[] =
-        JSON.parse(localStorage.phmRows || "null") || seed();
-      R(records);
-      F(records.find((x) => x.date === day()) || blank);
-      C(ledger());
-      H(localStorage.phmHindi === "true");
-      A(JSON.parse(localStorage.phmAnswers || "{}"));
-    } catch {
-      E(true);
+    async function start() {
+      language(localStorage.phmHindi === "true");
+      count(ledger());
+      const account = db && (await db.auth.getUser()).data.user;
+      if (account) {
+        setUser(account);
+        const result = await db.rpc("open_profile");
+        if (result.error) throw result.error;
+        days(result.data.remaining);
+        if (!result.data.payload?.name) {
+          open(6);
+          setProfile({ role: "Patient", rows: [], answers: {}, done: {} });
+        } else setProfile(result.data.payload);
+      } else setProfile(JSON.parse(localStorage.phmDemo || "null") || demo());
     }
-    D(true);
-    const sync = () => C(ledger());
+    start().catch(() => notify(failure));
+    const sync = () => count(ledger());
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, []);
   useEffect(() => {
     document.documentElement.lang = hi ? "hi" : "en";
   }, [hi]);
-  const names = hi
-    ? ["दैनिक विश्लेषण", "चैट", "डॉक्टर सारांश"]
-    : ["Daily analysis", "Chat", "Doctor summary"];
-  const totals = [0, 1, 2, 3].map((i) => {
-    const list = cost.filter((c) => (i === 3 || c.kind === i) && c.usage);
-    return [
-      list.length,
-      ...["input_tokens", "output_tokens", "total_tokens"].map((k) =>
-        list.reduce((n, c) => n + c.usage[k], 0),
-      ),
-    ];
-  });
-  const levels = ["None", "Mild", "Moderate", "Severe"],
-    colours = ["None", "Clear", "White", "Yellow", "Green", "Other"];
-  const translate = (s: string) =>
-    hi
-      ? [
-          "नहीं",
-          "हल्की",
-          "मध्यम",
-          "गंभीर",
-          "नहीं",
-          "साफ़",
-          "सफेद",
-          "पीला",
-          "हरा",
-          "अन्य",
-        ][[...levels, ...colours].indexOf(s)] || s
-      : s;
-  const week = Array.from(
-    { length: 7 },
-    (_, i) =>
-      rows.find((r) => r.date === day(6 - i)) || { ...blank, date: day(6 - i) },
-  );
-  const today = week[6],
-    prev = week[5];
-  const key = (kind: number) => String(hi) + kind;
-  function go(i: number) {
-    P(i);
+  if (!profile)
+    return <article>{message || "Personal Health Manager …"}</article>;
+  const rows = profile.rows;
+  const today = rows.find((r) => r.date === day());
+  const week = rows.filter((r) => r.date >= day(6) && r.date <= day());
+  const stats = comparison(rows);
+  const latest = (k) => rows.find((r) => r[k]);
+  const answer = (k) => profile.answers[day() + hi + k];
+  const visible = rows.filter((r) => r.date >= day(range - 1));
+  function go(n) {
+    if (busy) return;
+    notify("");
+    if (n === 1) {
+      edit(today || {});
+      setStep(0);
+    }
+    open(n);
     window.scrollTo(0, 0);
   }
-  function update(kind: number, value: string) {
-    const next = { ...answers, [key(kind)]: value };
-    A(next);
-    save("phmAnswers", next);
-  }
-  async function ask(kind: number, data = rows) {
-    if (busy) return;
-    B(true);
-    const info = data.filter(
-      (r) => r.date >= day(kind === 2 ? 6 : 7) && r.date <= day(),
-    );
-    let result: any = {};
+  async function persist(next) {
     try {
+      if (user) {
+        const result = await db.rpc("write_profile", {
+          payload: next,
+          expected: profile.version || 0,
+        });
+        if (result.error) throw result.error;
+        next = { ...next, version: result.data };
+      } else localStorage.phmDemo = JSON.stringify(next);
+      setProfile(next);
+      return next;
+    } catch {
+      notify(failure);
+      return null;
+    }
+  }
+  async function analyze(kind, current = profile) {
+    if (busy || !current.ai || !trial) return;
+    loading(true);
+    notify("");
+    respond("");
+    try {
+      let upload;
+      if (kind === 3) {
+        if (
+          !permission ||
+          !file ||
+          file.size > 5242880 ||
+          !["application/pdf", "image/jpeg", "image/png"].includes(file.type)
+        )
+          throw Error();
+        upload = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+      const data =
+        kind === 3 || (kind === 1 && !include)
+          ? []
+          : current.rows
+              .filter(
+                (r) => r.date >= day(kind === 2 ? 6 : 7) && r.date <= day(),
+              )
+              .map(({ role, ...rest }) => rest);
       const response = await fetch("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           kind,
+          data,
+          question: kind === 1 ? question : "",
           hi,
-          data: info,
-          question: kind === 1 ? q : "",
+          upload,
         }),
       });
-      result = await response.json();
-      if (response.status !== 503) {
-        const item = {
-          time: Date.now(),
-          kind,
-          model: result.model,
-          usage: result.usage,
-        };
-        save("phm-cost:" + (result.id || crypto.randomUUID()), item);
-        C(ledger());
+      const result = await response.json();
+      if (result.id) {
+        localStorage.setItem(
+          "phm-cost:" + result.id,
+          JSON.stringify({
+            kind,
+            time: Date.now(),
+            usage: result.usage,
+            model: result.model,
+          }),
+        );
+        count(ledger());
       }
+      if (result.billing) {
+        notify(
+          t(
+            "OpenAI credits exhausted. Recorded values and calculated comparisons are available.",
+            "OpenAI क्रेडिट समाप्त। दर्ज आँकड़े और गणना उपलब्ध हैं।",
+          ),
+        );
+        return;
+      }
+      if (!result.answer) throw Error();
+      if (kind === 1 || kind === 3) respond(result.answer);
+      else
+        await persist({
+          ...current,
+          answers: { ...current.answers, [day() + hi + kind]: result.answer },
+        });
     } catch {
-      E(true);
+      notify(
+        t(
+          "AI unavailable. Check connection, file size and API setup.",
+          "AI उपलब्ध नहीं। कनेक्शन और फ़ाइल जाँचें।",
+        ),
+      );
+    } finally {
+      loading(false);
     }
-    const report = info
-      .map((r) =>
-        [
-          r.date,
-          r.oxygen && r.oxygen + "%",
-          r.pulse && r.pulse + " bpm",
-          translate(r.breath),
-          translate(r.cough),
-          translate(r.mucus),
-          r.uses && t("Uses ", "उपयोग ") + r.uses,
-          r.notes,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      )
-      .join("\n");
-    const fallback =
-      t("AI unavailable.", "AI उपलब्ध नहीं है।") +
-      (kind === 2 ? "\n" + report : "");
-    const value = (kind === 1 ? q + "\n" : "") + (result.answer || fallback);
-    const next = { ...(data === rows ? answers : {}), [key(kind)]: value };
-    A(next);
-    save("phmAnswers", next);
-    B(false);
   }
-  const tabs = hi
-    ? ["होम", "AI विश्लेषण", "इतिहास"]
-    : ["Home", "AI insights", "History"];
-  const numeric = (
-    k: "oxygen" | "pulse" | "uses",
-    label: string,
-    max: number,
-  ) => (
-    <label>
-      {label}
-      <input
-        type="number"
-        min={k === "uses" ? 0 : 1}
-        max={max}
-        placeholder="—"
-        value={form[k]}
-        onChange={(e) => F({ ...form, [k]: e.target.value })}
-      />
-    </label>
+  async function submit(e) {
+    e.preventDefault();
+    if (step === 0 && form.sys && form.dia && +form.sys <= +form.dia) {
+      notify(t("Check blood pressure values", "रक्तचाप जाँचें"));
+      return;
+    }
+    notify("");
+    if (step < 3) {
+      setStep(step + 1);
+      return;
+    }
+    if (
+      !fields.slice(0, 10).some(([k]) => form[k] && form[k] !== "Unsure") &&
+      !form.urgent
+    ) {
+      notify(
+        t("Add a reading or symptom first.", "पहले कोई माप या लक्षण दर्ज करें।"),
+      );
+      return;
+    }
+    loading(true);
+    const saved = await persist({
+      ...profile,
+      rows: [
+        { ...form, date: day(), role: profile.role },
+        ...rows.filter((r) => r.date !== day()),
+      ],
+      answers: {},
+    });
+    loading(false);
+    if (saved) {
+      go(2);
+      await analyze(0, saved);
+    }
+  }
+  function chart(index, length = 7) {
+    const [name, label, local, unit] = fields[index];
+    const points = Array.from({ length }, (_, i) => {
+      const date = day(length - i - 1),
+        val = rows.find((r) => r.date === date)?.[name];
+      return {
+        date: date.slice(5),
+        value:
+          !val || val === "Unsure"
+            ? null
+            : typeof unit === "string"
+              ? +val
+              : severity.indexOf(val),
+      };
+    });
+    const format = (v) =>
+      typeof unit === "string" ? v : translate(severity[v]);
+    return (
+      <ResponsiveContainer width="100%" height={210}>
+        <AreaChart
+          data={points}
+          margin={{ top: 12, right: 20, bottom: 0, left: 0 }}
+        >
+          <defs>
+            <linearGradient id="tint" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="#08aca3" stopOpacity={0.28} />
+              <stop offset="100%" stopColor="#08aca3" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} strokeDasharray="4 5" />
+          <XAxis dataKey="date" tickLine={false} axisLine={false} />
+          <YAxis
+            width={80}
+            tickFormatter={format}
+            allowDecimals={false}
+            domain={typeof unit === "string" ? ["auto", "auto"] : [0, 3]}
+            axisLine={false}
+            tickLine={false}
+          />
+          <Tooltip formatter={(v) => [format(v), t(label, local)]} />
+          <Area
+            type="linear"
+            dataKey="value"
+            fill="url(#tint)"
+            stroke="#00877e"
+            strokeWidth={3}
+            dot={{ r: 4, fill: "#fff", strokeWidth: 2 }}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    );
+  }
+  function detail(row) {
+    return (
+      <div className="details">
+        {fields
+          .filter(([k]) => row[k])
+          .map(([k, a, b, u]) => (
+            <div key={k}>
+              {t(a, b)}{" "}
+              <b>
+                {translate(row[k])} {typeof u === "string" ? u : ""}
+              </b>
+            </div>
+          ))}
+        <p>
+          {translate(row.role)} {row.notes}
+        </p>
+      </div>
+    );
+  }
+  const launch = (
+    <button className="primary" disabled={!trial || busy} onClick={() => go(1)}>
+      {today
+        ? t("Edit today’s check-in", "आज की जाँच बदलें")
+        : t("Start daily check-in", "दैनिक जाँच शुरू करें")}{" "}
+      <ArrowRight />
+    </button>
   );
-  if (!ready) return null;
+  const steps = hi
+    ? ["माप", "लक्षण", "गतिविधि", "समीक्षा"]
+    : ["Vital signs", "Symptoms", "Daily activity", "Review"];
+  const sum = (items) =>
+    items.reduce((n, c) => n + (c.usage?.total_tokens || 0), 0);
+  const aiEnabled = profile.ai && trial > 0;
+  const privacy = t(
+    "Allow OpenAI to process my check-in data and notes for summaries",
+    "सारांश के लिए OpenAI को जाँच और नोट भेजने की अनुमति",
+  );
+  const toggle = (
+    <button
+      onClick={() => {
+        localStorage.phmHindi = JSON.stringify(!hi);
+        language(!hi);
+        respond("");
+      }}
+    >
+      <Globe /> {hi ? "English" : "हिंदी"}
+    </button>
+  );
+  const login = (
+    <button
+      disabled={!db}
+      onClick={() =>
+        db.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo: location.origin },
+        })
+      }
+    >
+      <LogIn /> {t("Continue with Google", "Google से प्रवेश करें")}
+    </button>
+  );
+  const plan = (
+    <article>
+      <h3>
+        <FileText />
+        {t("My doctor’s action plan", "डॉक्टर की योजना")}
+      </h3>
+      <p>
+        {profile.plan ||
+          t(
+            "Ask your doctor for a written plan and add it in Profile.",
+            "लिखित योजना डॉक्टर से लें और प्रोफ़ाइल में जोड़ें।",
+          )}
+      </p>
+      <button onClick={() => go(6)}>{menu[6]} →</button>
+    </article>
+  );
   return (
     <>
-      <header>
-        <div className="wrap">
-          <div className="row">
-            <strong>
-              <Activity /> {t("Personal Health Manager", "व्यक्तिगत स्वास्थ्य")}
-            </strong>
+      <aside>
+        <div className="brand">
+          <Wind size={40} />
+          Personal Health
+          <br />
+          Manager
+        </div>
+        {menu.map((m, i) => {
+          const Icon = [
+            LayoutDashboard,
+            ClipboardPlus,
+            Sparkles,
+            ChartNoAxesCombined,
+            MessagesSquare,
+            BookOpen,
+            UserRound,
+          ][i];
+          return (
             <button
-              disabled={busy}
-              onClick={() => {
-                save("phmHindi", !hi);
-                H(!hi);
-              }}
+              disabled={busy || (user && !profile.name)}
+              key={i}
+              aria-current={screen === i}
+              onClick={() => go(i)}
             >
-              {hi ? "English" : "हिंदी"}
+              <Icon />
+              {m}
             </button>
-          </div>
-          <details>
-            <summary>
-              <div className="row">
-                <b>
-                  <Zap /> {t("AI tokens · This browser", "AI टोकन · यह ब्राउज़र")}
-                </b>
-                <strong>
-                  {totals[3][3].toLocaleString()} <ChevronDown />
-                </strong>
-              </div>
-              <div className="grid3">
-                {names.map((n, i) => (
-                  <div key={n}>
-                    {n} <b>{totals[i][3]}</b>
-                  </div>
-                ))}
-              </div>
-            </summary>
-            <table>
-              <tbody>
-                <tr>
-                  {(hi
-                    ? ["कार्य", "कॉल", "इन", "आउट", "कुल"]
-                    : ["Activity", "Calls", "In", "Out", "Total"]
-                  ).map((n) => (
-                    <th key={n}>{n}</th>
-                  ))}
-                </tr>
-                {totals.map((v, i) => (
-                  <tr key={i}>
-                    <td>{names[i] || t("Total", "कुल")}</td>
-                    {v.map((x, j) => (
-                      <td key={j}>{x}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          );
+        })}
+        <div className="bottom">
+          <button onClick={() => go(7)}>
+            {user
+              ? profile.name
+              : t("Demo · Fictional data", "डेमो · काल्पनिक डेटा")}
+          </button>
+          <a href="tel:112">
+            <Phone /> {t("Emergency", "आपातकाल")} 112
+          </a>
+        </div>
+      </aside>
+      <header>
+        <details>
+          <summary>
+            <Zap />{" "}
+            <strong>
+              {sum(cost).toLocaleString()} {t("AI tokens", "AI टोकन")}
+            </strong>
+            {actions.map((a, i) => (
+              <span key={a}>
+                {a} <b>{sum(cost.filter((c) => c.kind === i))}</b>
+              </span>
+            ))}
+            <ChevronDown />
+          </summary>
+          <article>
+            {t(
+              "This browser · Calls / Input / Output / Total",
+              "यह ब्राउज़र · कॉल / इन / आउट / कुल",
+            )}
+            {[...actions, t("Total", "कुल")].map((a, i) => {
+              const list = cost.filter(
+                (c) => c.usage && (i === 4 || c.kind === i),
+              );
+              return (
+                <div className="row" key={i}>
+                  {a}
+                  <b>
+                    {[
+                      list.length,
+                      ...["input_tokens", "output_tokens", "total_tokens"].map(
+                        (k) => list.reduce((n, c) => n + c.usage[k], 0),
+                      ),
+                    ].join(" / ")}
+                  </b>
+                </div>
+              );
+            })}
             {cost.length > 0 && (
-              <p>
-                {t("Since", "से")}{" "}
-                {new Date(cost.at(-1).time).toLocaleDateString()} ·{" "}
-                {t("Latest", "नवीनतम")} {names[cost[0].kind]}{" "}
-                {cost[0].usage?.total_tokens ?? "—"} {cost[0].model}
-              </p>
+              <small>
+                {cost[0].model} · {actions[cost[0].kind]}{" "}
+                {cost[0].usage?.total_tokens || "—"}
+              </small>
             )}
             <button
               onClick={() => {
-                if (
-                  confirm(
-                    t("Clear local counts only?", "केवल स्थानीय गणना हटाएँ?"),
-                  )
-                ) {
+                if (confirm(t("Clear local counts?", "गणना हटाएँ?"))) {
                   Object.keys(localStorage)
                     .filter((k) => k.startsWith("phm-cost:"))
                     .forEach((k) => localStorage.removeItem(k));
-                  C([]);
+                  count([]);
                 }
               }}
             >
-              {t("Reset token display", "टोकन गणना हटाएँ")}
+              {t("Reset counter", "गणना हटाएँ")}
             </button>
-          </details>
-          {busy && t("Analyzing…", "विश्लेषण जारी…")}
-          {cost.some((c) => !c.usage) && t(" Usage incomplete", " गणना अधूरी")}
-        </div>
+          </article>
+        </details>
+        {toggle}
       </header>
-      <main className="wrap">
-        <div className="row small">
-          {t("Demo · Fictional data only", "डेमो · केवल काल्पनिक डेटा")}
-          <a href="tel:112">{t("Emergency", "आपातकाल")} 112</a>
-        </div>
-        {err &&
-          t(
-            "Network or storage error. Check saved data and totals.",
-            "नेटवर्क या स्टोरेज त्रुटि। डेटा जाँचें।",
+      <main>
+        <div className="row">
+          <div>
+            <small>
+              {day()} ·{" "}
+              {user
+                ? t("Trial days left: ", "शेष दिन ") + trial
+                : t("Demo · Fictional data", "डेमो · काल्पनिक डेटा")}
+            </small>
+            <h1>
+              {screen === 0
+                ? t("Hello, ", "नमस्ते, ") + profile.name
+                : menu[screen] || "Personal Health Manager"}
+            </h1>
+          </div>
+          {screen === 0 ? (
+            launch
+          ) : (
+            <a href="tel:112">
+              112 <Phone />
+            </a>
           )}
-        {form.urgent && (
-          <aside>
-            {t("Seek emergency help now. Call", "तुरंत आपात सहायता लें। कॉल करें")}{" "}
-            <a href="tel:112">112</a>
-          </aside>
+        </div>
+        {(form.urgent || today?.urgent) && (
+          <div className="alert">
+            <a href="tel:112">
+              {t(
+                "Seek emergency help now. Call 112.",
+                "तुरंत आपात सहायता लें। 112 पर कॉल करें।",
+              )}
+            </a>
+          </div>
         )}
-        <section className="hero">
-          <Wind size={70} />
-          <small>{day()}</small>
-          <h1>{[t("Hello, Rajesh", "नमस्ते, राजेश"), tabs[1], tabs[2]][page]}</h1>
-          {
-            [
-              t("How is your breathing today?", "आज आपकी साँस कैसी है?"),
-              t("Your daily comparison", "आपकी दैनिक तुलना"),
-              t("Last seven days", "पिछले सात दिन"),
-            ][page]
-          }
-        </section>
-        {page === 0 && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const data = [
-                { ...form, date: day() },
-                ...rows.filter((r) => r.date !== day()),
-              ];
-              R(data);
-              save("phmRows", data);
-              A({});
-              save("phmAnswers", {});
-              go(1);
-              ask(0, data);
-            }}
-          >
-            <h2>{t("Daily check-in", "दैनिक जाँच")}</h2>
-            <div className="two">
-              {numeric("oxygen", t("Oxygen (%)", "ऑक्सीजन (%)"), 100)}
-              {numeric("pulse", t("Pulse (bpm)", "नाड़ी (bpm)"), 300)}
+        {!trial && (
+          <article>
+            {t(
+              "Trial ended. Upgrades and payments are not yet available.",
+              "परीक्षण समाप्त। भुगतान अभी उपलब्ध नहीं है।",
+            )}
+          </article>
+        )}
+        {(message || busy) && (
+          <div className="notice" role="status">
+            {busy ? t("Processing…", "प्रक्रिया जारी…") : message}
+          </div>
+        )}
+        {screen === 0 && (
+          <>
+            <div className="cards">
+              {[Droplets, HeartPulse, Thermometer, Activity].map((Icon, i) => {
+                const [k, a, b, u] = fields[i],
+                  r = i === 3 ? rows.find((x) => x.sys && x.dia) : latest(k);
+                return (
+                  <article key={k}>
+                    <h3>
+                      <Icon />
+                      {i === 3 ? t("Blood pressure", "रक्तचाप") : t(a, b)}
+                    </h3>
+                    <h2>
+                      {r ? (i === 3 ? r.sys + "/" + r.dia : r[k]) : "—"}{" "}
+                      <small>{u}</small>
+                    </h2>
+                    <small>{r?.date || t("Not recorded", "दर्ज नहीं")}</small>
+                  </article>
+                );
+              })}
             </div>
-            {(["breath", "cough"] as const).map((k, i) => (
-              <fieldset key={k}>
-                <legend>
-                  {i ? t("Cough", "खाँसी") : t("Breathlessness", "साँस फूलना")}
-                </legend>
-                <div className="choices">
-                  {levels.map((l) => (
+            <div className="columns">
+              <article>
+                <div className="row">
+                  <h3>{t("Breathlessness", "साँस फूलना")}</h3>
+                  <small>{t("Last 7 days", "पिछले 7 दिन")}</small>
+                </div>
+                {chart(5)}
+                <button onClick={() => go(3)}>
+                  {menu[3]} <ArrowRight />
+                </button>
+              </article>
+              <article className="accent">
+                <h3>
+                  <Sparkles />
+                  {menu[2]}
+                </h3>
+                <p>
+                  {answer(0) ||
+                    (!today
+                      ? t(
+                          "Complete today’s check-in to compare your symptoms with the past week.",
+                          "सप्ताह से तुलना के लिए आज की जाँच करें।",
+                        )
+                      : t(
+                          "Your recorded comparison is ready.",
+                          "तुलना उपलब्ध है।",
+                        ))}
+                </p>
+                <button onClick={() => go(2)}>
+                  {t("Review changes", "बदलाव देखें")} →
+                </button>
+              </article>
+            </div>
+            <div className="columns">
+              <article>
+                <h3>{t("Recent check-ins", "हाल की जाँच")}</h3>
+                {rows.slice(0, 4).map((r) => (
+                  <details key={r.date}>
+                    <summary className="row">
+                      {r.date}
+                      <b>
+                        SpO₂ {r.oxygen || "—"} · {translate(r.breath) || "—"}{" "}
+                        <ChevronDown />
+                      </b>
+                    </summary>
+                    {detail(r)}
+                  </details>
+                ))}
+              </article>
+              <article>
+                <h3>{t("Quick access", "त्वरित पहुँच")}</h3>
+                {[
+                  t("Breathing exercises", "श्वास व्यायाम"),
+                  t("Home rehabilitation", "घर पर पुनर्वास"),
+                  t("Weekly report", "साप्ताहिक रिपोर्ट"),
+                ].map((x, i) => (
+                  <button
+                    className="link"
+                    key={x}
+                    onClick={() => {
+                      go(i === 2 ? 3 : 5);
+                      if (i === 1)
+                        setTimeout(
+                          () =>
+                            document.getElementById("rehab")?.scrollIntoView(),
+                          50,
+                        );
+                    }}
+                  >
+                    {x}
+                    <ArrowRight />
+                  </button>
+                ))}
+              </article>
+            </div>
+          </>
+        )}
+
+        {screen === 1 && (
+          <div className="columns">
+            <form onSubmit={submit}>
+              <div className="steps">
+                {steps.map((s, i) => (
+                  <button
+                    type="button"
+                    key={i}
+                    disabled={i > step}
+                    aria-current={step === i}
+                    onClick={() => setStep(i)}
+                  >
+                    {i + 1}. {s}
+                  </button>
+                ))}
+              </div>
+              <h2>{steps[step]}</h2>
+              <div className="inputs">
+                {fields
+                  .slice(step * 5, step * 5 + 5)
+                  .map(([k, a, b, u, max]) =>
+                    typeof u === "string" ? (
+                      <label key={k}>
+                        {t(a, b)} ({u})
+                        <input
+                          type="number"
+                          min={["minutes", "uses"].includes(k) ? 0 : 1}
+                          max={max}
+                          step={k === "temp" ? 0.1 : 1}
+                          placeholder="—"
+                          value={form[k] || ""}
+                          onChange={(e) =>
+                            edit({ ...form, [k]: e.target.value })
+                          }
+                        />
+                      </label>
+                    ) : (
+                      <fieldset key={k}>
+                        <legend>{t(a, b)}</legend>
+                        {u.map((v) => (
+                          <button
+                            type="button"
+                            key={v}
+                            aria-pressed={form[k] === v}
+                            onClick={() =>
+                              edit({ ...form, [k]: form[k] === v ? "" : v })
+                            }
+                          >
+                            {translate(v)}
+                          </button>
+                        ))}
+                      </fieldset>
+                    ),
+                  )}
+              </div>
+              {step === 1 && (
+                <label className="warn">
+                  <input
+                    type="checkbox"
+                    checked={!!form.urgent}
+                    onChange={(e) =>
+                      edit({ ...form, urgent: e.target.checked })
+                    }
+                  />
+                  {t(
+                    "Severe breathlessness at rest, chest pain, confusion or coughing up blood? Call 112 now.",
+                    "आराम में गंभीर साँस की तकलीफ, सीने में दर्द, भ्रम या खाँसी में खून? तुरंत 112 पर कॉल करें।",
+                  )}
+                </label>
+              )}
+              {step === 3 && (
+                <>
+                  {detail(form)}
+                  <textarea
+                    maxLength={500}
+                    value={form.notes || ""}
+                    onChange={(e) => edit({ ...form, notes: e.target.value })}
+                    placeholder={t("Anything else you noticed?", "अन्य जानकारी")}
+                  />
+                  <small>
+                    {aiEnabled
+                      ? privacy
+                      : t("AI off · Save only", "AI बंद · केवल सहेजें")}
+                  </small>
+                </>
+              )}
+              <div className="row">
+                <button
+                  type="button"
+                  onClick={() => (step ? setStep(step - 1) : go(0))}
+                >
+                  {t("Back", "पीछे")}
+                </button>
+                <button disabled={busy || !trial} className="primary">
+                  {step < 3
+                    ? t("Next", "आगे")
+                    : aiEnabled
+                      ? t("Save & analyze", "सहेजें और विश्लेषण करें")
+                      : t("Save", "सहेजें")}{" "}
+                  <ArrowRight />
+                </button>
+              </div>
+            </form>
+            <div>
+              {plan}
+              <article>
+                <h3>{t("Previous check-in", "पिछली जाँच")}</h3>
+                {rows[0] && detail(rows[0])}
+              </article>
+            </div>
+          </div>
+        )}
+        {screen === 2 && (
+          <div className="columns">
+            <article>
+              <h3>{t("Recorded comparison", "दर्ज तुलना")}</h3>
+              {!today && launch}
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      {(hi
+                        ? ["माप", "कल", "आज", "अंतर", "७ दिन औसत"]
+                        : [
+                            "Reading",
+                            "Yesterday",
+                            "Today",
+                            "Change",
+                            "Prior 7d avg",
+                          ]
+                      ).map((x) => (
+                        <th key={x}>{x}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.map((x, i) => (
+                      <tr key={i} className={x.worse ? "warn" : ""}>
+                        <td>{t(fields[i][1], fields[i][2])}</td>
+                        <td>{translate(x.yesterday) || "—"}</td>
+                        <td>{translate(x.current) || "—"}</td>
+                        <td>
+                          {x.worse ? t("Increased", "बढ़ा") : (x.delta ?? "—")}
+                        </td>
+                        <td>{x.average ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p>{today?.notes}</p>
+              <small>
+                {t(
+                  "Calculated from available entries. A dash means no comparable value.",
+                  "उपलब्ध मापों से गणना। डैश का अर्थ है तुलना उपलब्ध नहीं।",
+                )}
+              </small>
+            </article>
+            <div>
+              <article className="accent">
+                <h3>
+                  <Sparkles />
+                  {menu[2]}
+                </h3>
+                <p>
+                  {answer(0) ||
+                    t(
+                      "Review your recorded changes alongside your doctor’s plan.",
+                      "अपने बदलाव और डॉक्टर की योजना देखें।",
+                    )}
+                </p>
+                <button
+                  disabled={busy || !today || !aiEnabled}
+                  onClick={() => analyze(0)}
+                >
+                  {t("Analyze today’s inputs", "आज के आँकड़ों का विश्लेषण")}
+                </button>
+              </article>
+              {plan}
+            </div>
+          </div>
+        )}
+        {screen === 3 && (
+          <>
+            <article>
+              <div className="row">
+                <div>
+                  {[0, 1, 5, 6].map((i) => (
                     <button
-                      type="button"
-                      key={l}
-                      aria-pressed={form[k] === l}
-                      onClick={() => F({ ...form, [k]: l })}
+                      key={i}
+                      aria-pressed={metric === i}
+                      onClick={() => measure(i)}
                     >
-                      {translate(l)}
+                      {t(fields[i][1], fields[i][2])}
                     </button>
                   ))}
                 </div>
-              </fieldset>
-            ))}
-            <div className="two">
-              <label>
-                {t("Mucus colour", "बलगम का रंग")}
-                <select
-                  value={form.mucus}
-                  onChange={(e) => F({ ...form, mucus: e.target.value })}
+                <div>
+                  {[7, 30].map((n) => (
+                    <button
+                      key={n}
+                      aria-pressed={range === n}
+                      onClick={() => period(n)}
+                    >
+                      {n} {t("days", "दिन")}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {chart(metric, range)}
+            </article>
+            <div className="columns">
+              <article>
+                {visible.map((r) => (
+                  <details key={r.date}>
+                    <summary className="row">
+                      {r.date}
+                      <b>
+                        {r[fields[metric][0]]
+                          ? translate(r[fields[metric][0]])
+                          : "—"}{" "}
+                        <ChevronDown />
+                      </b>
+                    </summary>
+                    {detail(r)}
+                  </details>
+                ))}
+              </article>
+              <article id="print">
+                <h3>{t("Weekly report", "साप्ताहिक रिपोर्ट")}</h3>
+                {day(6)} — {day()} · {week.length}/7
+                {fields.slice(0, 5).map(([k, a, b]) => {
+                  const readings = week.filter((r) => r[k]).map((r) => +r[k]);
+                  return (
+                    <div className="row" key={k}>
+                      {t(a, b)}{" "}
+                      <b>
+                        {readings.length
+                          ? Math.min(...readings) +
+                            " – " +
+                            Math.max(...readings)
+                          : "—"}
+                      </b>
+                    </div>
+                  );
+                })}
+                <p>{answer(2)}</p>
+                <button
+                  disabled={!week.length || !aiEnabled || busy}
+                  className="primary"
+                  onClick={() => analyze(2)}
                 >
-                  <option value="">—</option>
-                  {colours.map((l) => (
-                    <option key={l} value={l}>
-                      {translate(l)}
+                  {t("Generate weekly report", "साप्ताहिक रिपोर्ट बनाएँ")}
+                </button>
+                <button onClick={() => window.print()}>
+                  {t("Print / Save PDF", "प्रिंट / PDF")}
+                </button>
+                <div className="printOnly">
+                  {week.map((r) => (
+                    <section key={r.date}>
+                      <b>{r.date}</b>
+                      {detail(r)}
+                    </section>
+                  ))}
+                </div>
+              </article>
+            </div>
+          </>
+        )}
+        {screen === 4 && (
+          <div className="columns">
+            <article>
+              <button
+                aria-pressed={!uploadMode}
+                onClick={() => {
+                  mode(false);
+                  respond("");
+                }}
+              >
+                {menu[4]}
+              </button>
+              <button
+                aria-pressed={uploadMode}
+                onClick={() => {
+                  mode(true);
+                  respond("");
+                }}
+              >
+                {t("Understand my report", "रिपोर्ट समझें")}
+              </button>
+              {uploadMode ? (
+                <>
+                  <p>
+                    {t(
+                      "Select one PDF, JPG or PNG up to 5 MB. The app does not save the original.",
+                      "एक PDF, JPG या PNG चुनें, 5 MB तक। मूल फ़ाइल सहेजी नहीं जाएगी।",
+                    )}
+                  </p>
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    onChange={(e) => {
+                      select(e.target.files[0]);
+                      allow(false);
+                      respond("");
+                    }}
+                  />
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={permission}
+                      onChange={(e) => allow(e.target.checked)}
+                    />
+                    {t(
+                      "Send this entire file to OpenAI for explanation",
+                      "पूरी फ़ाइल OpenAI को भेजें",
+                    )}
+                  </label>
+                  <button
+                    className="primary"
+                    disabled={busy || !permission || !file || !aiEnabled}
+                    onClick={() => analyze(3)}
+                  >
+                    {t("Explain report", "रिपोर्ट समझाएँ")}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {(hi
+                    ? [
+                        "COPD क्या है?",
+                        "ऑक्सीजन स्तर क्या है?",
+                        "डॉक्टर से क्या पूछूँ?",
+                        "इस सप्ताह क्या बदला?",
+                      ]
+                    : [
+                        "What is COPD?",
+                        "What does SpO₂ mean?",
+                        "What should I ask my doctor?",
+                        "What changed this week?",
+                      ]
+                  ).map((x) => (
+                    <button key={x} onClick={() => ask(x)}>
+                      {x}
+                    </button>
+                  ))}
+                  <textarea
+                    maxLength={400}
+                    value={question}
+                    onChange={(e) => ask(e.target.value)}
+                    placeholder={t("Ask a COPD question", "COPD का सवाल पूछें")}
+                  />
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={include}
+                      onChange={(e) => context(e.target.checked)}
+                    />
+                    {t(
+                      "Include recent records and notes",
+                      "हाल के आँकड़े और नोट शामिल करें",
+                    )}
+                  </label>
+                  <button
+                    className="primary"
+                    disabled={!aiEnabled || busy || !question.trim()}
+                    onClick={() => analyze(1)}
+                  >
+                    {t("Send question", "प्रश्न भेजें")}
+                  </button>
+                </>
+              )}
+              {!aiEnabled && (
+                <p>
+                  {t(
+                    "Check AI consent and trial in Profile.",
+                    "प्रोफ़ाइल में अनुमति और परीक्षण जाँचें।",
+                  )}
+                </p>
+              )}
+            </article>
+            <article className="accent">
+              <h3>
+                <Sparkles />
+                {t("AI response", "AI उत्तर")}
+              </h3>
+              <p>
+                {reply ||
+                  t(
+                    "Educational information only. Confirm clinical decisions with your doctor.",
+                    "केवल जानकारी। डॉक्टर से परामर्श करें।",
+                  )}
+              </p>
+              {uploadMode && reply && (
+                <button
+                  onClick={() => persist({ ...profile, reviewed: reply })}
+                >
+                  {t("I reviewed this · Save", "समीक्षा की · सहेजें")}
+                </button>
+              )}
+              <p>{profile.reviewed}</p>
+            </article>
+          </div>
+        )}
+        {screen === 5 && (
+          <>
+            <p>
+              {t(
+                "Ask your clinician before starting an exercise programme.",
+                "व्यायाम शुरू करने से पहले डॉक्टर से सलाह लें।",
+              )}
+            </p>
+            <div className="library">
+              {[
+                [
+                  "Pursed-lip breathing",
+                  "होंठ सिकोड़कर साँस",
+                  "pursed-lip-breathing-video",
+                ],
+                ["Belly breathing", "पेट से साँस", "belly-breathing-video"],
+                [
+                  "Home rehabilitation",
+                  "घर पर पुनर्वास",
+                  "https://royalpapworth.nhs.uk/our-services/physiotherapy/patient-information",
+                ],
+                [
+                  "Seated stretches & gentle movement",
+                  "बैठकर हल्की गतिविधि",
+                  "https://www.lung.org/help-support/patient-caregiver-network/members/wellness-hub/energized-life",
+                ],
+                [
+                  "Activity pacing",
+                  "गतिविधि की गति",
+                  "https://www.lung.org/lung-health-diseases/lung-disease-lookup/copd/living-with-copd",
+                ],
+              ].map(([a, b, url], i) => (
+                <article key={a} id={i === 2 ? "rehab" : undefined}>
+                  <Wind />
+                  <h3>{t(a, b)}</h3>
+                  <p>
+                    {i === 2
+                      ? "Royal Papworth NHS"
+                      : "American Lung Association"}{" "}
+                    · English
+                  </p>
+                  <a
+                    target="_blank"
+                    rel="noreferrer"
+                    href={
+                      i < 2
+                        ? "https://www.lung.org/lung-health-diseases/lung-disease-lookup/copd/resource-library/" +
+                          url
+                        : url
+                    }
+                  >
+                    {i < 2
+                      ? t("Watch video", "वीडियो देखें")
+                      : t("Open resource", "संसाधन खोलें")}{" "}
+                    ↗
+                  </a>
+                  <button
+                    className="link"
+                    disabled={busy || !trial}
+                    onClick={() =>
+                      persist({
+                        ...profile,
+                        done: {
+                          ...profile.done,
+                          [day() + i]: !profile.done[day() + i],
+                        },
+                      })
+                    }
+                  >
+                    {profile.done[day() + i]
+                      ? t("✓ Completed today", "✓ आज पूरा")
+                      : t("Mark completed", "पूरा किया")}
+                  </button>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
+        {screen === 6 && (
+          <div className="columns">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const values = Object.fromEntries(
+                  new FormData(e.currentTarget),
+                );
+                const saved = await persist({
+                  ...profile,
+                  ...values,
+                  consent: true,
+                  ai: !!values.ai,
+                  lang: hi,
+                });
+                if (saved) go(0);
+              }}
+            >
+              {[
+                ["name", "Preferred name", "नाम"],
+                ["age", "Age", "आयु"],
+              ].map(([k, a, b]) => (
+                <label key={k}>
+                  {t(a, b)}
+                  <input
+                    required
+                    name={k}
+                    defaultValue={profile[k]}
+                    type={k === "age" ? "number" : "text"}
+                    min="18"
+                    max="120"
+                  />
+                </label>
+              ))}
+              <label>
+                {t("Role", "भूमिका")}
+                <select name="role" defaultValue={profile.role}>
+                  {["Patient", "Caregiver"].map((r) => (
+                    <option value={r} key={r}>
+                      {translate(r)}
                     </option>
                   ))}
                 </select>
               </label>
-              {numeric("uses", t("Rescue inhaler uses", "इनहेलर उपयोग"), 999)}
-            </div>
-            <textarea
-              maxLength={500}
-              placeholder={t("Additional notes (optional)", "अतिरिक्त जानकारी")}
-              value={form.notes}
-              onChange={(e) => F({ ...form, notes: e.target.value })}
-            />
-            <label className="urgent">
-              <input
-                type="checkbox"
-                checked={form.urgent}
-                onChange={(e) => F({ ...form, urgent: e.target.checked })}
-              />
-              {t(
-                "Severe breathlessness at rest, chest pain, confusion or coughing up blood? Call 112 now.",
-                "आराम में साँस की गंभीर तकलीफ, सीने में दर्द, भ्रम या खाँसी में खून? अभी 112 पर कॉल करें।",
-              )}
-            </label>
-            <button
-              className="primary"
-              disabled={
-                busy ||
-                !(
-                  form.breath ||
-                  form.cough ||
-                  form.oxygen ||
-                  form.pulse ||
-                  form.uses ||
-                  form.mucus ||
-                  form.notes.trim()
-                )
-              }
-            >
-              <Sparkles /> {t("Analyze my health", "मेरी जाँच का विश्लेषण करें")}
-            </button>
-          </form>
-        )}
-
-        {page === 1 && (
-          <>
+              <label>
+                {t("Medications", "दवाएँ")}
+                <textarea
+                  name="medications"
+                  defaultValue={profile.medications}
+                />
+              </label>
+              <label>
+                {t("Doctor’s plan · Original wording", "डॉक्टर की मूल योजना")}
+                <textarea name="plan" defaultValue={profile.plan} />
+              </label>
+              <label>
+                <input
+                  required
+                  type="checkbox"
+                  defaultChecked={profile.consent}
+                />
+                {t(
+                  "I have permission to record this information.",
+                  "जानकारी दर्ज करने की अनुमति है।",
+                )}
+              </label>
+              <label>
+                <input type="checkbox" name="ai" defaultChecked={profile.ai} />
+                {privacy}
+              </label>
+              <button className="primary">{t("Save profile", "सहेजें")}</button>
+            </form>
             <article>
-              <h2>{t("Yesterday → Today", "बीता कल → आज")}</h2>
-              {(
-                ["oxygen", "pulse", "breath", "cough", "mucus", "uses"] as const
-              ).map((k, i) => (
-                <div className="row metric" key={k}>
-                  {
-                    (hi
-                      ? ["ऑक्सीजन %", "नाड़ी", "साँस", "खाँसी", "बलगम", "इनहेलर"]
-                      : [
-                          "Oxygen %",
-                          "Pulse",
-                          "Breathing",
-                          "Cough",
-                          "Mucus",
-                          "Inhaler",
-                        ])[i]
-                  }
-                  <b>
-                    {translate(prev[k]) || "—"} → {translate(today[k]) || "—"}
-                  </b>
-                </div>
-              ))}
-              <p>{answers[key(0)]}</p>
-              {!rows.some((r) => r.date === day()) ? (
-                <button onClick={() => go(0)}>
-                  {t("Check in first", "पहले जाँच करें")}
-                </button>
-              ) : (
-                <button disabled={busy} onClick={() => ask(0)}>
-                  {t("Generate analysis", "विश्लेषण करें")}
-                </button>
-              )}
-            </article>
-            <article>
-              <h2>{t("Ask AI", "AI से पूछें")}</h2>
-              <textarea
-                value={q}
-                maxLength={400}
-                onChange={(e) => Q(e.target.value)}
-                placeholder={t("What changed this week?", "इस सप्ताह क्या बदला?")}
-              />
-              <button
-                className="primary"
-                disabled={busy || !q.trim()}
-                onClick={() => ask(1)}
-              >
-                {t("Send question", "प्रश्न भेजें")}
-              </button>
-              <p>{answers[key(1)]}</p>
-            </article>
-          </>
-        )}
-        {page === 2 && (
-          <>
-            <article>
-              {["oxygen", "severity"].map((k, i) => (
-                <div key={k}>
-                  <h2>
-                    {i
-                      ? t("Breathlessness", "साँस फूलना")
-                      : t("Oxygen (%)", "ऑक्सीजन (%)")}
-                  </h2>
-                  <ResponsiveContainer width="100%" height={150}>
-                    <LineChart
-                      data={week.map((r) => ({
-                        date: r.date.slice(8),
-                        oxygen: r.oxygen ? Number(r.oxygen) : null,
-                        severity: r.breath ? levels.indexOf(r.breath) : null,
-                      }))}
-                    >
-                      <XAxis dataKey="date" />
-                      <YAxis
-                        width={80}
-                        domain={i ? [0, 3] : ["auto", "auto"]}
-                        tickFormatter={(v) =>
-                          i ? translate(levels[v] || "") : v
-                        }
-                        allowDecimals={false}
-                      />
-                      <Tooltip />
-                      <Line dataKey={k} stroke="#008577" strokeWidth={3} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              ))}
-              {week
-                .slice()
-                .reverse()
-                .map((r) => (
-                  <details key={r.date}>
-                    <summary className="row metric">
-                      {r.date}
-                      <b>
-                        {r.oxygen ? r.oxygen + "%" : "—"} ·{" "}
-                        {translate(r.breath) || "—"}
-                      </b>
-                    </summary>
-                    {t(
-                      "Pulse / Cough / Mucus / Inhaler",
-                      "नाड़ी / खाँसी / बलगम / इनहेलर",
+              {toggle}
+              <p>
+                {user
+                  ? trial + " " + t("trial days remaining", "दिन शेष")
+                  : t(
+                      "Demo data stays in this browser.",
+                      "डेमो डेटा इस ब्राउज़र में रहता है।",
                     )}
-                    <p>
-                      {[r.pulse, r.cough, r.mucus, r.uses]
-                        .map((v) => translate(v) || "—")
-                        .join(" / ")}{" "}
-                      {r.notes}
-                    </p>
-                  </details>
-                ))}
-            </article>
-            <article>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => ask(2)}
+              </p>
+              <a
+                download="health.json"
+                href={
+                  "data:application/json;charset=utf-8," +
+                  encodeURIComponent(JSON.stringify(profile))
+                }
               >
-                {t("Generate doctor summary", "डॉक्टर के लिए सारांश बनाएँ")}
+                {t("Export records", "डेटा डाउनलोड")}
+              </a>
+              <button className="link" onClick={() => go(7)}>
+                {t("Account", "खाता")}
               </button>
-              {answers[key(2)] && (
+              {user ? (
                 <>
-                  <p>{answers[key(2)]}</p>
                   <button
-                    onClick={() =>
-                      navigator.clipboard.writeText(answers[key(2)])
-                    }
+                    onClick={async () => {
+                      await db.auth.signOut();
+                      location.reload();
+                    }}
                   >
-                    {t("Copy summary", "कॉपी करें")}
+                    {t("Sign out", "बाहर निकलें")}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (
+                        confirm(t("Permanently delete account?", "खाता हटाएँ?"))
+                      ) {
+                        const { error } = await db.rpc("delete_profile");
+                        if (error) return notify(failure);
+                        await db.auth.signOut();
+                        location.reload();
+                      }
+                    }}
+                  >
+                    {t("Delete account", "खाता हटाएँ")}
                   </button>
                 </>
+              ) : (
+                <button
+                  onClick={() => {
+                    if (confirm(t("Reset demo?", "डेमो रीसेट करें?"))) {
+                      localStorage.removeItem("phmDemo");
+                      localStorage.removeItem("phmRows");
+                      location.reload();
+                    }
+                  }}
+                >
+                  {t("Reset demo", "डेमो रीसेट")}
+                </button>
               )}
             </article>
-          </>
+          </div>
         )}
-        <footer>
-          {t(
-            "For education only. AI actions send demo entries to OpenAI when configured.",
-            "केवल शिक्षा हेतु। AI के लिए डेमो डेटा OpenAI को भेजा जाता है।",
-          )}
-          <br />
-          <button
-            disabled={busy}
-            onClick={() => {
-              if (confirm(t("Reset demo records?", "डेमो रीसेट करें?"))) {
-                save("phmRows", seed());
-                save("phmAnswers", {});
-                location.reload();
-              }
-            }}
-          >
-            {t("Reset demo", "डेमो रीसेट")}
-          </button>
-        </footer>
+        {screen === 7 && (
+          <article>
+            <h2>
+              {t(
+                "Track COPD symptoms and prepare for appointments",
+                "COPD के लक्षण दर्ज करें और मुलाकात की तैयारी करें",
+              )}
+            </h2>
+            <p>{t("15-day free trial", "15 दिन का निःशुल्क परीक्षण")}</p>
+            {!user && login}
+            {!db && (
+              <p>
+                {t(
+                  "Google login requires Supabase setup.",
+                  "Google प्रवेश के लिए Supabase सेटअप आवश्यक है।",
+                )}
+              </p>
+            )}
+            <button onClick={() => go(0)}>
+              {user ? menu[0] : t("Explore demo", "डेमो देखें")}
+            </button>
+          </article>
+        )}
       </main>
-      <nav>
-        {[House, Sparkles, ChartNoAxesCombined].map((Icon, i) => (
-          <button key={i} aria-pressed={page === i} onClick={() => go(i)}>
-            <Icon />
-            {tabs[i]}
-          </button>
-        ))}
-      </nav>
     </>
   );
 }
+
