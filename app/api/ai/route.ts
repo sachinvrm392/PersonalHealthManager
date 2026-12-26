@@ -8,13 +8,13 @@ const jobs = [
 const calls: number[] = [];
 export async function POST(req: Request) {
   const key = process.env.OPENAI_API_KEY;
-  const fail = (status: number) =>
-    Response.json({ unavailable: true }, { status });
+  const fail = (status: number, reason = "") =>
+    Response.json({ unavailable: true, reason }, { status });
   const auth = req.headers.get("authorization");
   if (!db || !auth?.startsWith("Bearer ")) return fail(401);
   const { data: identity, error } = await db.auth.getUser(auth.slice(7));
   if (error || !identity.user) return fail(401);
-  if (!key) return fail(503);
+  if (!key?.trim()) return fail(503, "configuration");
   if (
     new URL(req.headers.get("origin") || req.url).host !==
       req.headers.get("host") ||
@@ -82,11 +82,24 @@ export async function POST(req: Request) {
       }),
     });
     if (!res.ok) {
-      const err = await res.json();
-      return Response.json(
-        { billing: err.error?.code === "credit_balance_exhausted" },
-        { status: 502 },
-      );
+      const err = await res.json().catch(() => ({}));
+
+      const code = err.error?.code;
+      if (
+        [
+          "insufficient_quota",
+          "credit_balance_exhausted",
+          "billing_hard_limit_reached",
+        ].includes(code) ||
+        err.error?.type === "insufficient_quota"
+      )
+        return fail(503, "quota");
+      if (res.status === 429) return fail(429);
+      if ([401, 403, 404].includes(res.status))
+        return fail(503, "configuration");
+      if (kind === 3 && [400, 413, 422].includes(res.status))
+        return fail(422, "file");
+      return fail(502);
     }
     const result = await res.json();
     const answer =

@@ -185,6 +185,77 @@ export default function Manager() {
       return null;
     }
   }
+
+  function requestError(status: number, reason?: string) {
+    if (reason === "quota")
+      return t(
+        "AI paused because the app’s OpenAI credits are exhausted.",
+        "ऐप के OpenAI क्रेडिट समाप्त हो गए हैं।",
+      );
+    if (reason === "configuration")
+      return t(
+        "AI setup is incomplete. The app owner needs to check the OpenAI key and model.",
+        "AI सेटअप अधूरा है। ऐप मालिक OpenAI कुंजी और मॉडल जाँचें।",
+      );
+    if (status === 401)
+      return t(
+        "Your session expired. Sign in again.",
+        "सत्र समाप्त हुआ। फिर से साइन इन करें।",
+      );
+    if (status === 429)
+      return t(
+        "Too many AI requests. Try again in a minute.",
+        "एक मिनट बाद फिर प्रयास करें।",
+      );
+    if (status === 413)
+      return t(
+        "This upload is too large for the server. Try a smaller file.",
+        "फ़ाइल बहुत बड़ी है। छोटी फ़ाइल चुनें।",
+      );
+    if (reason === "file")
+      return t(
+        "Use a readable PDF, JPG or PNG up to 5 MB.",
+        "5 MB तक की साफ़ PDF, JPG या PNG चुनें।",
+      );
+    if (status === 400)
+      return t(
+        "The submitted information could not be processed. Check the fields and shorten long notes.",
+        "जानकारी जाँचें और लंबे नोट छोटे करें।",
+      );
+    return t(
+      "The AI service did not return an answer. Please retry.",
+      "AI सेवा से उत्तर नहीं मिला। फिर प्रयास करें।",
+    );
+  }
+  function recordedSummary() {
+    const changes = stats.flatMap(({ current, yesterday, delta }, i) => {
+      if (!current || !yesterday || current === yesterday) return [];
+      const [, en, local, unit] = fields[i];
+      return [
+        t(en, local) +
+          ": " +
+          translate(yesterday) +
+          " → " +
+          translate(current) +
+          (typeof unit === "string" ? " " + unit : ""),
+      ];
+    });
+    if (changes.length)
+      return (
+        t("Recorded changes since yesterday", "कल से दर्ज बदलाव") +
+        "\n" +
+        changes.join("\n")
+      );
+    return stats.some((s) => s.current && s.yesterday)
+      ? t(
+          "Matching readings are unchanged from yesterday.",
+          "कल के समान मापों में बदलाव नहीं है।",
+        )
+      : t(
+          "No matching readings from yesterday to compare.",
+          "कल से तुलना के लिए समान माप उपलब्ध नहीं हैं।",
+        );
+  }
   async function analyze(kind, current = profile) {
     if (busy || !current.ai || !trial) return;
     loading(true);
@@ -199,7 +270,7 @@ export default function Manager() {
           file.size > 5242880 ||
           !["application/pdf", "image/jpeg", "image/png"].includes(file.type)
         )
-          throw Error();
+          return notify(requestError(422, "file"));
         upload = await new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result);
@@ -234,7 +305,7 @@ export default function Manager() {
           upload,
         }),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (result.id) {
         localStorage.setItem(
           "phm-cost:" + user.id + ":" + result.id,
@@ -247,16 +318,11 @@ export default function Manager() {
         );
         count(ledger(user.id));
       }
-      if (result.billing) {
-        notify(
-          t(
-            "OpenAI credits exhausted. Recorded values and calculated comparisons are available.",
-            "OpenAI क्रेडिट समाप्त। दर्ज आँकड़े और गणना उपलब्ध हैं।",
-          ),
-        );
+
+      if (!response.ok || !result.answer) {
+        notify(requestError(response.status, result.reason));
         return;
       }
-      if (!result.answer) throw Error();
       if (kind === 1 || kind === 3) respond(result.answer);
       else
         await persist({
@@ -266,8 +332,8 @@ export default function Manager() {
     } catch {
       notify(
         t(
-          "AI unavailable. Check connection, file size and API setup.",
-          "AI उपलब्ध नहीं। कनेक्शन और फ़ाइल जाँचें।",
+          "Could not reach the app server. Check your connection and retry.",
+          "सर्वर से संपर्क नहीं हुआ। कनेक्शन जाँचें और फिर प्रयास करें।",
         ),
       );
     } finally {
@@ -833,14 +899,18 @@ export default function Manager() {
               <article className="accent">
                 <h3>
                   <Sparkles />
-                  {menu[2]}
+                  {answer(0)
+                    ? menu[2]
+                    : t("Calculated comparison", "गणना से तुलना")}
                 </h3>
                 <p>
                   {answer(0) ||
-                    t(
-                      "Review your recorded changes alongside your doctor’s plan.",
-                      "अपने बदलाव और डॉक्टर की योजना देखें।",
-                    )}
+                    (today
+                      ? recordedSummary()
+                      : t(
+                          "Complete today’s check-in first.",
+                          "आज की जाँच पूरी करें।",
+                        ))}
                 </p>
                 <button
                   disabled={busy || !today || !aiEnabled}
@@ -917,7 +987,14 @@ export default function Manager() {
                     </div>
                   );
                 })}
-                <p>{answer(2)}</p>
+                <p>
+                  {answer(2) ||
+                    (week.length > 0 &&
+                      t(
+                        "Recorded data · No AI summary yet",
+                        "दर्ज आँकड़े · AI सारांश अभी उपलब्ध नहीं है",
+                      ))}
+                </p>
                 <button
                   disabled={!week.length || !aiEnabled || busy}
                   className="primary"
