@@ -1,5 +1,5 @@
 "use client";
-import EmailAuth from "./EmailAuth";
+import Landing from "./Landing";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
@@ -31,19 +31,10 @@ import {
   YAxis,
   CartesianGrid,
 } from "recharts";
-import {
-  db,
-  day,
-  demo,
-  comparison,
-  fields,
-  severity,
-  hindi,
-  ledger,
-} from "./model";
+import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
 
 export default function Manager() {
-  const [signup, setSignup] = useState(true);
+  const [checking, setChecking] = useState(true);
   const [profile, setProfile] = useState(null),
     [user, setUser] = useState(null),
     [screen, open] = useState(0),
@@ -91,41 +82,76 @@ export default function Manager() {
     "सहेजा नहीं गया। फिर प्रयास करें।",
   );
   useEffect(() => {
+    let active = true;
+    language(localStorage.phmHindi === "true");
     async function start() {
-      language(localStorage.phmHindi === "true");
-      count(ledger());
       const account = db && (await db.auth.getUser()).data.user;
-      if (account) {
-        setUser(account);
-        const result = await db.rpc("open_profile");
-        if (result.error) throw result.error;
-        days(result.data.remaining);
-        if (!result.data.payload?.name) {
-          open(6);
-          setProfile({ role: "Patient", rows: [], answers: {}, done: {} });
-        } else setProfile(result.data.payload);
-      } else setProfile(JSON.parse(localStorage.phmDemo || "null") || demo());
+      if (!account || !active) return;
+      const { data, error } = await db.rpc("open_profile");
+      if (!active) return;
+      if (error) throw error;
+      setUser(account);
+      count(ledger(account.id));
+      days(data.remaining);
+      if (!data.payload?.name) open(6);
+      setProfile({
+        role: "Patient",
+        rows: [],
+        answers: {},
+        done: {},
+        ...data.payload,
+      });
     }
-    start().catch(() => notify(failure));
+    start()
+      .catch(() => {
+        if (active) notify("Unable to load your account. Please try again.");
+      })
+      .finally(() => {
+        if (active) setChecking(false);
+      });
+    const subscription = db?.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        active = false;
+        location.replace(location.origin);
+      }
+    }).data.subscription;
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload();
+    };
+    window.addEventListener("pageshow", restore);
+    return () => {
+      active = false;
+      subscription?.unsubscribe();
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
+  useEffect(() => {
     const sync = (event: StorageEvent) => {
       if (event.key?.endsWith("-auth-token")) {
-        const previous = JSON.parse(event.oldValue || "null")?.user?.id;
         const next = JSON.parse(event.newValue || "null")?.user?.id;
-        if (previous !== next) {
-          location.reload();
-          return;
-        }
+        if (next !== user?.id) location.reload();
       }
-      count(ledger());
+      if (user) count(ledger(user.id));
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, []);
+  }, [user]);
   useEffect(() => {
     document.documentElement.lang = hi ? "hi" : "en";
   }, [hi]);
-  if (!profile)
-    return <article>{message || "Personal Health Manager …"}</article>;
+  if (checking)
+    return (
+      <div className="welcome" role="status">
+        Personal Health Manager …
+      </div>
+    );
+  if (!user || !profile)
+    return (
+      <>
+        {message && <p role="alert">{message}</p>}
+        <Landing hi={hi} language={language} t={t} />
+      </>
+    );
   const rows = profile.rows;
   const today = rows.find((r) => r.date === day());
   const week = rows.filter((r) => r.date >= day(6) && r.date <= day());
@@ -145,14 +171,13 @@ export default function Manager() {
   }
   async function persist(next) {
     try {
-      if (user) {
-        const result = await db.rpc("write_profile", {
-          payload: next,
-          expected: profile.version || 0,
-        });
-        if (result.error) throw result.error;
-        next = { ...next, version: result.data };
-      } else localStorage.phmDemo = JSON.stringify(next);
+      const result = await db.rpc("write_profile", {
+        payload: next,
+        expected: profile.version || 0,
+      });
+      if (result.error) throw result.error;
+      next = { ...next, version: result.data };
+
       setProfile(next);
       return next;
     } catch {
@@ -190,9 +215,17 @@ export default function Manager() {
                 (r) => r.date >= day(kind === 2 ? 6 : 7) && r.date <= day(),
               )
               .map(({ role, ...rest }) => rest);
+      const token = (await db.auth.getSession()).data.session?.access_token;
+      if (!token) {
+        location.reload();
+        return;
+      }
       const response = await fetch("/api/ai", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({
           kind,
           data,
@@ -204,7 +237,7 @@ export default function Manager() {
       const result = await response.json();
       if (result.id) {
         localStorage.setItem(
-          "phm-cost:" + result.id,
+          "phm-cost:" + user.id + ":" + result.id,
           JSON.stringify({
             kind,
             time: Date.now(),
@@ -212,7 +245,7 @@ export default function Manager() {
             model: result.model,
           }),
         );
-        count(ledger());
+        count(ledger(user.id));
       }
       if (result.billing) {
         notify(
@@ -424,11 +457,7 @@ export default function Manager() {
           );
         })}
         <div className="bottom">
-          <button onClick={() => go(7)}>
-            {user
-              ? profile.name
-              : t("Demo · Fictional data", "डेमो · काल्पनिक डेटा")}
-          </button>
+          <button onClick={() => go(7)}>{profile.name || user.email}</button>
           <a href="tel:112">
             <Phone /> {t("Emergency", "आपातकाल")} 112
           </a>
@@ -481,7 +510,7 @@ export default function Manager() {
               onClick={() => {
                 if (confirm(t("Clear local counts?", "गणना हटाएँ?"))) {
                   Object.keys(localStorage)
-                    .filter((k) => k.startsWith("phm-cost:"))
+                    .filter((k) => k.startsWith("phm-cost:" + user.id + ":"))
                     .forEach((k) => localStorage.removeItem(k));
                   count([]);
                 }
@@ -492,38 +521,20 @@ export default function Manager() {
           </article>
         </details>
         {toggle}
-        {!user && screen !== 7 && (
-          <div className="authLinks">
-            <button
-              disabled={busy}
-              onClick={() => {
-                setSignup(false);
-                go(7);
-              }}
-            >
-              {t("Sign in", "साइन इन")}
-            </button>
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => {
-                setSignup(true);
-                go(7);
-              }}
-            >
-              {t("Sign up", "खाता बनाएँ")}
-            </button>
-          </div>
-        )}
+        <button
+          disabled={busy}
+          onClick={async () => {
+            await db.auth.signOut({ scope: "local" });
+          }}
+        >
+          {t("Sign out", "बाहर निकलें")}
+        </button>
       </header>
       <main>
         <div className="row">
           <div>
             <small>
-              {day()} ·{" "}
-              {user
-                ? t("Trial days left: ", "शेष दिन ") + trial
-                : t("Demo · Fictional data", "डेमो · काल्पनिक डेटा")}
+              {day()} · {t("Trial days left: ", "शेष दिन ") + trial}
             </small>
             <h1>
               {screen === 0
@@ -1216,14 +1227,7 @@ export default function Manager() {
             </form>
             <article>
               {toggle}
-              <p>
-                {user
-                  ? trial + " " + t("trial days remaining", "दिन शेष")
-                  : t(
-                      "Demo data stays in this browser.",
-                      "डेमो डेटा इस ब्राउज़र में रहता है।",
-                    )}
-              </p>
+              <p>{trial + " " + t("trial days remaining", "दिन शेष")}</p>
               <a
                 download="health.json"
                 href={
@@ -1236,61 +1240,35 @@ export default function Manager() {
               <button className="link" onClick={() => go(7)}>
                 {t("Account", "खाता")}
               </button>
-              {user ? (
-                <>
-                  <button
-                    onClick={async () => {
-                      await db.auth.signOut();
-                      location.reload();
-                    }}
-                  >
-                    {t("Sign out", "बाहर निकलें")}
-                  </button>
-                  <button
-                    onClick={async () => {
-                      if (
-                        confirm(t("Permanently delete account?", "खाता हटाएँ?"))
-                      ) {
-                        const { error } = await db.rpc("delete_profile");
-                        if (error) return notify(failure);
-                        await db.auth.signOut();
-                        location.reload();
-                      }
-                    }}
-                  >
-                    {t("Delete account", "खाता हटाएँ")}
-                  </button>
-                </>
-              ) : (
-                <button
-                  onClick={() => {
-                    if (confirm(t("Reset demo?", "डेमो रीसेट करें?"))) {
-                      localStorage.removeItem("phmDemo");
-                      localStorage.removeItem("phmRows");
-                      location.reload();
-                    }
-                  }}
-                >
-                  {t("Reset demo", "डेमो रीसेट")}
-                </button>
-              )}
+              <button
+                onClick={async () => {
+                  await db.auth.signOut();
+                  location.reload();
+                }}
+              >
+                {t("Sign out", "बाहर निकलें")}
+              </button>
+              <button
+                onClick={async () => {
+                  if (confirm(t("Permanently delete account?", "खाता हटाएँ?"))) {
+                    const { error } = await db.rpc("delete_profile");
+                    if (error) return notify(failure);
+                    await db.auth.signOut();
+                    location.reload();
+                  }
+                }}
+              >
+                {t("Delete account", "खाता हटाएँ")}
+              </button>
             </article>
           </div>
         )}
-        {screen === 7 &&
-          (user ? (
-            <article>
-              <h3>{user.email}</h3>
-              <button onClick={() => go(6)}>{menu[6]}</button>
-            </article>
-          ) : (
-            <>
-              <EmailAuth t={t} signup={signup} setSignup={setSignup} />
-              <button onClick={() => go(0)}>
-                {t("Explore demo", "डेमो देखें")}
-              </button>
-            </>
-          ))}{" "}
+        {screen === 7 && (
+          <article>
+            <h3>{user.email}</h3>
+            <button onClick={() => go(6)}>{menu[6]}</button>
+          </article>
+        )}
       </main>
     </>
   );

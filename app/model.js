@@ -72,41 +72,6 @@ export const hindi = {
   Patient: "मरीज़",
   Caregiver: "देखभालकर्ता",
 };
-export function demo() {
-  const previous = JSON.parse(localStorage.phmRows || "[]");
-  const rows = Array.from({ length: 14 }, (_, i) => ({
-    date: day(i + 1),
-    oxygen: String([95, 96, 94, 96, 97, 95, 96][i % 7]),
-    pulse: String([78, 74, 82, 75, 76, 80, 74][i % 7]),
-    temp: (36.5 + (i % 4) / 10).toFixed(1),
-    sys: String(120 + (i % 5)),
-    dia: String(78 + (i % 4)),
-    breath: i % 4 === 1 ? "Moderate" : "Mild",
-    cough: i < 2 ? "Moderate" : "Mild",
-    mucus: "Clear",
-    quantity: "Usual",
-    change: "Same",
-    meds: "Yes",
-    inhaler: "Yes",
-    uses: i < 2 ? "2" : "1",
-    minutes: String(15 + (i % 5)),
-    difficulty: "Mild",
-    role: "Patient",
-  }));
-  return {
-    name: "Rajesh Sharma",
-    age: 62,
-    role: "Patient",
-    ai: true,
-    consent: true,
-    rows: [
-      ...previous,
-      ...rows.filter((r) => !previous.some((p) => r.date === p.date)),
-    ],
-    done: {},
-    answers: {},
-  };
-}
 export function comparison(rows) {
   return fields.map(([key, label, , unit]) => {
     const current = rows.find((r) => r.date === day())?.[key] || null;
@@ -137,10 +102,9 @@ export function comparison(rows) {
     };
   });
 }
-export function ledger() {
+export function ledger(userId) {
   return Object.keys(localStorage)
-    .filter((k) => k.startsWith("phm-cost:"))
+    .filter((k) => k.startsWith("phm-cost:" + userId + ":"))
     .map((k) => JSON.parse(localStorage[k]))
     .sort((a, b) => b.time - a.time);
 }
-

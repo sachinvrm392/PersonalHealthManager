@@ -1,6 +1,6 @@
 # Personal Health Manager
 
-Run npm ci, npm run build and npm start. Open http://localhost:3000. Use fictional data in the default demo. Account access is under Profile → Account.
+Run npm ci, npm run build and npm start. Open http://localhost:3000. Use Sign up and confirm the email before signing in.
 
 ## AI
 
@@ -14,7 +14,6 @@ Create a Supabase project. Run the SQL migration once in its SQL editor. Enable 
 
 Import the GitHub repository, choose Next.js and set the same environment variables in Project Settings. Keep deployments protected while testing. Rebuild after changing credentials. Large uploads can exceed the hosting request limit. The trial tracks signed-in accounts only. Payments are disabled.
 
-## Demo
+## Test account
 
-Start on Dashboard. Enter fictional oxygen 94 and pulse 80, choose symptoms, record activity, review and save. Inspect calculated changes, then the AI explanation when funded. Switch to Hindi, open History and print a weekly report. Show the token breakdown and finish with Learn. Reset from Profile.
-
+Use fictional readings in a confirmed test account. Sign out and refresh to verify the landing page.

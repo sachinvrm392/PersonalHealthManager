@@ -1,4 +1,4 @@
-import { comparison } from "../../model";
+import { comparison, db } from "../../model";
 const jobs = [
   "Explain today's changes vs yesterday and prior week. Give 2 short observations and a doctor question.",
   "Answer the COPD question briefly using records when relevant.",
@@ -10,6 +10,10 @@ export async function POST(req: Request) {
   const key = process.env.OPENAI_API_KEY;
   const fail = (status: number) =>
     Response.json({ unavailable: true }, { status });
+  const auth = req.headers.get("authorization");
+  if (!db || !auth?.startsWith("Bearer ")) return fail(401);
+  const { data: identity, error } = await db.auth.getUser(auth.slice(7));
+  if (error || !identity.user) return fail(401);
   if (!key) return fail(503);
   if (
     new URL(req.headers.get("origin") || req.url).host !==

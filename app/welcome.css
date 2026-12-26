@@ -1,0 +1,158 @@
+body:has(.welcome) {
+  padding: 0;
+  background: #fff;
+}
+.welcome {
+  min-height: 100vh;
+  color: #083850;
+  background: linear-gradient(#fff 8%, #f0faf8 68%, #fff);
+}
+.welcome nav,
+.intro,
+.benefits,
+.welcome footer {
+  width: min(90%, 1310px);
+  margin: auto;
+}
+.welcome nav,
+.welcome nav div,
+.benefits section {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.welcome nav {
+  justify-content: space-between;
+  padding: 20px 0;
+}
+.welcome .wordmark {
+  font-size: 21px;
+  letter-spacing: -0.04em;
+  color: #073754;
+  padding: 0;
+}
+.wordmark svg,
+.benefits svg {
+  width: 46px;
+  height: 46px;
+  padding: 9px;
+  border-radius: 14px;
+  background: #00796b;
+  color: white;
+  flex-shrink: 0;
+}
+.intro {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 0.95fr;
+  gap: 5%;
+  padding: clamp(24px, 4vw, 64px) 0;
+}
+.intro img {
+  width: 100%;
+  aspect-ratio: 1.12;
+  object-fit: cover;
+  border-radius: 44% 36px 44% 36px;
+  box-shadow: 14px 14px #d7efea;
+}
+.eyebrow {
+  font-weight: 700;
+  color: #00796b;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.eyebrow:before {
+  content: "";
+  width: 40px;
+  height: 3px;
+  background: currentColor;
+}
+.copy h1 {
+  font-size: clamp(40px, 5.55vw, 82px);
+  line-height: 1.1;
+  letter-spacing: -0.06em;
+  margin: 22px 0;
+}
+.copy em {
+  font-style: normal;
+  color: #00796b;
+}
+.copy p {
+  max-width: 520px;
+  color: #425f70;
+  font-size: clamp(17px, 1.4vw, 21px);
+  line-height: 1.65;
+  margin: 24px 0 32px;
+}
+.copy .primary {
+  font-size: 17px;
+  padding: 17px 25px;
+  gap: 22px;
+}
+.returning {
+  margin-top: 12px;
+  color: #486172;
+  font-size: 15px;
+}
+.returning button {
+  padding: 4px;
+}
+.benefits {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4%;
+  padding: 36px 0;
+  border-top: 1px solid #cce3e2;
+}
+.benefits section {
+  align-items: start;
+}
+.benefits svg {
+  background: #d5efec;
+  color: #00796b;
+}
+.benefits p {
+  margin: 8px 0;
+  color: #496476;
+}
+.welcome footer {
+  text-align: center;
+  padding-bottom: 16px;
+}
+html[lang="hi"] .copy h1 {
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+@media (max-width: 800px) {
+  .welcome nav {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .welcome nav div {
+    gap: 4px;
+  }
+  .intro,
+  .benefits {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .intro img {
+    aspect-ratio: 1.5;
+    object-position: center 40%;
+    margin-bottom: 16px;
+    box-shadow: 6px 7px #d7efea;
+  }
+  .intro:has(form) img {
+    display: none;
+  }
+  .welcome .wordmark {
+    font-size: 19px;
+  }
+  .copy h1 {
+    font-size: clamp(38px, 10vw, 60px);
+  }
+}
