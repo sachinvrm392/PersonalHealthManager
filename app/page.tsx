@@ -1,4 +1,5 @@
 "use client";
+import EmailAuth from "./EmailAuth";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
@@ -18,7 +19,6 @@ import {
   Wind,
   Globe,
   ChevronDown,
-  LogIn,
   FileText,
   Check,
 } from "lucide-react";
@@ -43,11 +43,12 @@ import {
 } from "./model";
 
 export default function Manager() {
+  const [signup, setSignup] = useState(true);
   const [profile, setProfile] = useState(null),
     [user, setUser] = useState(null),
     [screen, open] = useState(0),
     [step, setStep] = useState(0),
-    [form, edit] = useState<Record<string,any>>({}),
+    [form, edit] = useState<Record<string, any>>({}),
     [hi, language] = useState(false),
     [message, notify] = useState(""),
     [cost, count] = useState([]),
@@ -106,7 +107,17 @@ export default function Manager() {
       } else setProfile(JSON.parse(localStorage.phmDemo || "null") || demo());
     }
     start().catch(() => notify(failure));
-    const sync = () => count(ledger());
+    const sync = (event: StorageEvent) => {
+      if (event.key?.endsWith("-auth-token")) {
+        const previous = JSON.parse(event.oldValue || "null")?.user?.id;
+        const next = JSON.parse(event.newValue || "null")?.user?.id;
+        if (previous !== next) {
+          location.reload();
+          return;
+        }
+      }
+      count(ledger());
+    };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
   }, []);
@@ -365,19 +376,6 @@ export default function Manager() {
       <Globe /> {hi ? "English" : "हिंदी"}
     </button>
   );
-  const login = (
-    <button
-      disabled={!db}
-      onClick={() =>
-        db.auth.signInWithOAuth({
-          provider: "google",
-          options: { redirectTo: location.origin },
-        })
-      }
-    >
-      <LogIn /> {t("Continue with Google", "Google से प्रवेश करें")}
-    </button>
-  );
   const plan = (
     <article>
       <h3>
@@ -494,6 +492,29 @@ export default function Manager() {
           </article>
         </details>
         {toggle}
+        {!user && screen !== 7 && (
+          <div className="authLinks">
+            <button
+              disabled={busy}
+              onClick={() => {
+                setSignup(false);
+                go(7);
+              }}
+            >
+              {t("Sign in", "साइन इन")}
+            </button>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => {
+                setSignup(true);
+                go(7);
+              }}
+            >
+              {t("Sign up", "खाता बनाएँ")}
+            </button>
+          </div>
+        )}
       </header>
       <main>
         <div className="row">
@@ -639,7 +660,6 @@ export default function Manager() {
             </div>
           </>
         )}
-
         {screen === 1 && (
           <div className="columns">
             <form onSubmit={submit}>
@@ -1257,31 +1277,21 @@ export default function Manager() {
             </article>
           </div>
         )}
-        {screen === 7 && (
-          <article>
-            <h2>
-              {t(
-                "Track COPD symptoms and prepare for appointments",
-                "COPD के लक्षण दर्ज करें और मुलाकात की तैयारी करें",
-              )}
-            </h2>
-            <p>{t("15-day free trial", "15 दिन का निःशुल्क परीक्षण")}</p>
-            {!user && login}
-            {!db && (
-              <p>
-                {t(
-                  "Google login requires Supabase setup.",
-                  "Google प्रवेश के लिए Supabase सेटअप आवश्यक है।",
-                )}
-              </p>
-            )}
-            <button onClick={() => go(0)}>
-              {user ? menu[0] : t("Explore demo", "डेमो देखें")}
-            </button>
-          </article>
-        )}
+        {screen === 7 &&
+          (user ? (
+            <article>
+              <h3>{user.email}</h3>
+              <button onClick={() => go(6)}>{menu[6]}</button>
+            </article>
+          ) : (
+            <>
+              <EmailAuth t={t} signup={signup} setSignup={setSignup} />
+              <button onClick={() => go(0)}>
+                {t("Explore demo", "डेमो देखें")}
+              </button>
+            </>
+          ))}{" "}
       </main>
     </>
   );
 }
-
