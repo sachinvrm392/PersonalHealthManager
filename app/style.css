@@ -407,8 +407,8 @@ th {
   }
   header,
   aside,
-  main > *:not(:has(#print)),
-  .columns > article:not(#print),
+  main > *:not(#print):not(:has(#print)),
+  .columns:has(> #print) > :not(#print),
   button {
     display: none !important;
   }
@@ -492,4 +492,72 @@ header details {
   width: 1px;
   padding: 0;
   margin: -1px;
+}
+.ai-spinner {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.55rem;
+  vertical-align: middle;
+  border: 2px solid #80a9a5;
+  border-top-color: #075854;
+  border-radius: 50%;
+  animation: report-spin 1s linear infinite;
+}
+@keyframes report-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-spinner {
+    animation: none;
+  }
+}
+.report-guidance,
+.weather-picker {
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid #c5d7e0;
+  border-radius: 0.65rem;
+}
+.report-guidance ul {
+  list-style: disc;
+  margin: 0.6rem 0 0.4rem 1.25rem;
+}
+.report-guidance li {
+  margin: 0.35rem 0;
+}
+.report-notice {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 2px solid #a35b00;
+  border-radius: 0.65rem;
+  background: #fff4d8;
+  color: #533205;
+}
+.report-notice p {
+  margin: 0.4rem 0 0;
+}
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+@media print {
+  .report-controls,
+  main > :not(#print):not(:has(#print)) {
+    display: none !important;
+  }
+  #print > article {
+    display: block !important;
+  }
+  #print .report-notice {
+    break-inside: avoid;
+    print-color-adjust: exact;
+  }
+  #print .scroll {
+    overflow: visible;
+  }
 }

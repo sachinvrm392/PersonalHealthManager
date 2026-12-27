@@ -7,6 +7,12 @@ import {
   type PendingReport,
 } from "./CheckInReports";
 import Landing from "./Landing";
+import {
+  ForecastPicker,
+  ReportGuidance,
+  ReportNotice,
+  type Forecast,
+} from "./ReportGuidance";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard,
@@ -43,6 +49,10 @@ import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
 export default function Manager() {
   const [checking, setChecking] = useState(true);
   const [pendingReports, setPendingReports] = useState<PendingReport[]>([]);
+  const [unlockedStep, unlock] = useState(0);
+  const [aiTask, setAiTask] = useState<number | null>(null);
+  const [reportDate, setReportDate] = useState(() => day());
+  const [forecast, setForecast] = useState<Forecast | null>(null);
   const [limited, setLimited] = useState(false);
   const [localReply, setLocalReply] = useState(false);
   const [profile, setProfile] = useState(null),
@@ -165,9 +175,11 @@ export default function Manager() {
   const rows = profile.rows;
   const today = rows.find((r) => r.date === day());
   const week = rows.filter((r) => r.date >= day(6) && r.date <= day());
-  const stats = comparison(rows);
+  const reportEntry = rows.find((r) => r.date === reportDate);
+  const stats = comparison(rows, reportDate);
   const latest = (k) => rows.find((r) => r[k]);
-  const answer = (k) => profile.answers[day() + hi + k];
+  const answer = (k) =>
+    profile.answers[(k === 0 && screen === 2 ? reportDate : day()) + hi + k];
   const visible = rows.filter((r) => r.date >= day(range - 1));
   function go(n) {
     if (busy) return;
@@ -176,7 +188,9 @@ export default function Manager() {
       edit(today || {});
       setPendingReports([]);
       setStep(0);
+      unlock(0);
     }
+    if (n === 2) setReportDate(day());
     open(n);
     window.scrollTo(0, 0);
   }
@@ -233,9 +247,9 @@ export default function Manager() {
       "AI सेवा से उत्तर नहीं मिला। फिर प्रयास करें।",
     );
   }
-  function recordedSummary(rows = profile.rows) {
-    const stats = comparison(rows);
-    const today = rows.find((r) => r.date === day());
+  function recordedSummary(rows = profile.rows, date = day()) {
+    const stats = comparison(rows, date);
+    const today = rows.find((r) => r.date === date);
     const changes = stats.flatMap(({ current, yesterday, delta }, i) => {
       if (!current || !yesterday || current === yesterday) return [];
       const [, en, local, unit] = fields[i];
@@ -254,10 +268,10 @@ export default function Manager() {
         "\n" +
         changes.join("\n")
       );
-    if (today && !rows.some((r) => r.date === day(1)))
+    if (today && !stats.some((s) => s.yesterday))
       return [
         t(
-          "Today’s entries · No record yesterday",
+          "Selected check-in · No record for the previous day",
           "आज की जाँच · कल की जाँच उपलब्ध नहीं",
         ),
         ...fields
@@ -370,7 +384,7 @@ export default function Manager() {
       );
   }
 
-  async function analyze(kind, current = profile) {
+  async function analyze(kind, current = profile, date = day()) {
     if (busy || !current.ai || !trial) return;
     notify("");
     respond("");
@@ -393,19 +407,21 @@ export default function Manager() {
           reader.readAsDataURL(file);
         });
       }
+      const start = new Date(Date.parse(date) - (kind === 2 ? 6 : 7) * 86400000)
+        .toISOString()
+        .slice(0, 10);
       const data =
         kind === 3 || (kind === 1 && !include)
           ? []
           : current.rows
-              .filter(
-                (r) => r.date >= day(kind === 2 ? 6 : 7) && r.date <= day(),
-              )
+              .filter((r) => r.date >= start && r.date <= date)
               .map(({ role, reports, ...rest }) => rest);
       const token = (await db.auth.getSession()).data.session?.access_token;
       if (!token) {
         location.reload();
         return;
       }
+      setAiTask(kind);
       const response = await fetch("/api/ai", {
         method: "POST",
         headers: {
@@ -418,9 +434,11 @@ export default function Manager() {
           question: kind === 1 ? question : "",
           hi,
           upload,
+          ...(kind === 0 ? { reportDate: date } : {}),
         }),
       });
       const result = await response.json().catch(() => ({}));
+      setAiTask(null);
       if (result.reason === "quota") {
         useFallback(kind);
         return;
@@ -447,7 +465,7 @@ export default function Manager() {
       else
         await persist({
           ...current,
-          answers: { ...current.answers, [day() + hi + kind]: result.answer },
+          answers: { ...current.answers, [date + hi + kind]: result.answer },
         });
     } catch {
       notify(
@@ -457,6 +475,7 @@ export default function Manager() {
         ),
       );
     } finally {
+      setAiTask(null);
       loading(false);
     }
   }
@@ -468,6 +487,7 @@ export default function Manager() {
     }
     notify("");
     if (step < 4) {
+      unlock(Math.max(unlockedStep, step + 1));
       setStep(step + 1);
       return;
     }
@@ -522,7 +542,11 @@ export default function Manager() {
           },
           ...rows.filter((r) => r.date !== day()),
         ],
-        answers: {},
+        answers: Object.fromEntries(
+          Object.entries(profile.answers).filter(
+            ([key]) => !key.startsWith(day()),
+          ),
+        ),
       });
       if (!saved) {
         await removeFiles(uploaded.map((report) => report.id));
@@ -555,6 +579,61 @@ export default function Manager() {
     } finally {
       loading(false);
     }
+  }
+  function reportActions() {
+    async function share() {
+      const sections = [
+        ...document.querySelectorAll<HTMLElement>("#print [data-report-text]"),
+      ];
+      const summary = sections
+        .map((section) => {
+          const copy = section.cloneNode(true) as HTMLElement;
+          copy
+            .querySelectorAll("button, .report-controls")
+            .forEach((control) => control.remove());
+          // Read the rendered text so the shared report keeps its headings and line breaks.
+          copy.style.position = "fixed";
+          copy.style.left = "-10000px";
+          document.body.appendChild(copy);
+          try {
+            return copy.innerText.trim();
+          } finally {
+            copy.remove();
+          }
+        })
+        .join("\n\n");
+      try {
+        await navigator.clipboard.writeText(summary);
+        notify(
+          t(
+            "Report copied. Paste it to share with someone you trust.",
+            "रिपोर्ट कॉपी हो गई। भरोसेमंद व्यक्ति के साथ साझा करें।",
+          ),
+        );
+      } catch {
+        notify(
+          t(
+            "Could not copy. Use Print / Save PDF instead.",
+            "कॉपी नहीं हुई। प्रिंट / PDF का उपयोग करें।",
+          ),
+        );
+      }
+    }
+    return (
+      <div className="report-controls report-actions">
+        <button
+          type="button"
+          className="primary"
+          disabled={busy}
+          onClick={() => window.print()}
+        >
+          {t("Print / Save PDF", "प्रिंट / PDF")}
+        </button>
+        <button type="button" disabled={busy} onClick={share}>
+          {t("Copy report to share", "साझा करने के लिए कॉपी करें")}
+        </button>
+      </div>
+    );
   }
   function chart(index, length = 7) {
     const [name, label, local, unit] = fields[index];
@@ -836,7 +915,35 @@ export default function Manager() {
         )}
         {(message || busy) && (
           <div className="notice" role="status">
-            {busy ? t("Processing…", "प्रक्रिया जारी…") : message}
+            {aiTask !== null ? (
+              <>
+                <span className="ai-spinner" aria-hidden="true" />
+                {
+                  [
+                    t(
+                      "OpenAI is processing your check-in and preparing the daily report…",
+                      "OpenAI आपकी जाँच से दैनिक रिपोर्ट बना रहा है…",
+                    ),
+                    t(
+                      "OpenAI is processing your question…",
+                      "OpenAI आपके सवाल पर काम कर रहा है…",
+                    ),
+                    t(
+                      "OpenAI is preparing your weekly report…",
+                      "OpenAI आपकी साप्ताहिक रिपोर्ट बना रहा है…",
+                    ),
+                    t(
+                      "OpenAI is processing your uploaded report…",
+                      "OpenAI आपकी अपलोड की गई रिपोर्ट पर काम कर रहा है…",
+                    ),
+                  ][aiTask]
+                }
+              </>
+            ) : busy ? (
+              t("Saving or preparing…", "सहेजने या तैयार करने की प्रक्रिया जारी है…")
+            ) : (
+              message
+            )}
           </div>
         )}
         {screen === 0 && (
@@ -945,7 +1052,7 @@ export default function Manager() {
                   <button
                     type="button"
                     key={i}
-                    disabled={busy || (i > step && i !== 3 && step !== 3)}
+                    disabled={busy || i > unlockedStep}
                     aria-current={step === i}
                     onClick={(event) => {
                       if (
@@ -1066,6 +1173,12 @@ export default function Manager() {
                     t={t}
                     reports={[...(form.reports || []), ...pendingReports]}
                   />
+                  <ForecastPicker
+                    t={t}
+                    forecast={forecast}
+                    onChange={setForecast}
+                    disabled={busy}
+                  />
                   <button type="button" onClick={() => setStep(3)}>
                     {t("Edit reports", "रिपोर्ट बदलें")}
                   </button>
@@ -1111,10 +1224,30 @@ export default function Manager() {
           </div>
         )}
         {screen === 2 && (
-          <div className="columns">
-            <article>
+          <div className="columns" id="print">
+            <article data-report-text>
+              <h2>{t("Daily COPD report", "दैनिक COPD रिपोर्ट")}</h2>
+              <p>{reportDate}</p>
+              <label className="report-controls">
+                {t("Report date", "रिपोर्ट की तारीख")}
+                <select
+                  value={reportDate}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setReportDate(event.target.value);
+                    notify("");
+                  }}
+                >
+                  {[...new Set<string>([day(), ...rows.map((row) => row.date)])]
+                    .sort()
+                    .reverse()
+                    .map((date) => (
+                      <option key={date}>{date}</option>
+                    ))}
+                </select>
+              </label>
               <h3>{t("Recorded comparison", "दर्ज तुलना")}</h3>
-              {!today && launch}
+              {!reportEntry && launch}
               <div className="scroll">
                 <table>
                   <thead>
@@ -1124,7 +1257,7 @@ export default function Manager() {
                         : [
                             "Reading",
                             "Yesterday",
-                            "Today",
+                            "Selected day",
                             "Change",
                             "Prior 7d avg",
                           ]
@@ -1148,7 +1281,7 @@ export default function Manager() {
                   </tbody>
                 </table>
               </div>
-              <p>{today?.notes}</p>
+              <p>{reportEntry?.notes}</p>
               <small>
                 {t(
                   "Calculated from available entries. A dash means no comparable value.",
@@ -1157,7 +1290,7 @@ export default function Manager() {
               </small>
             </article>
             <div>
-              <article className="accent">
+              <article className="accent" data-report-text>
                 <h3>
                   <Sparkles />
                   {answer(0)
@@ -1166,21 +1299,45 @@ export default function Manager() {
                 </h3>
                 <p>
                   {answer(0) ||
-                    (today
-                      ? recordedSummary()
+                    (reportEntry
+                      ? recordedSummary(rows, reportDate)
                       : t(
                           "Complete today’s check-in first.",
                           "आज की जाँच पूरी करें।",
                         ))}
                 </p>
                 <button
-                  disabled={busy || !today || !aiEnabled}
-                  onClick={() => analyze(0)}
+                  disabled={busy || !reportEntry || !aiEnabled}
+                  onClick={() => analyze(0, profile, reportDate)}
                 >
-                  {t("Analyze today’s inputs", "आज के आँकड़ों का विश्लेषण")}
+                  {t("Generate daily AI summary", "दैनिक AI सारांश बनाएँ")}
                 </button>
               </article>
-              {plan}
+              {reportEntry && (
+                <>
+                  <ForecastPicker
+                    t={t}
+                    forecast={forecast}
+                    onChange={setForecast}
+                    disabled={busy}
+                  />
+                  <div data-report-text>
+                    <ReportGuidance
+                      t={t}
+                      forecast={forecast}
+                      urgent={Boolean(reportEntry.urgent)}
+                      worsening={
+                        reportEntry.change === "Worse" ||
+                        stats.some((item) => item.worse)
+                      }
+                      canExercise={Boolean(profile.plan)}
+                    />
+                    <ReportNotice t={t} />
+                  </div>
+                  {reportActions()}
+                </>
+              )}
+              <div className="report-controls">{plan}</div>
             </div>
           </div>
         )}
@@ -1231,33 +1388,57 @@ export default function Manager() {
                 ))}
               </article>
               <article id="print">
-                <h3>{t("Weekly report", "साप्ताहिक रिपोर्ट")}</h3>
-                {day(6)} — {day()} · {week.length}/7
-                {fields.slice(0, 5).map(([k, a, b]) => {
-                  const readings = week.filter((r) => r[k]).map((r) => +r[k]);
-                  return (
-                    <div className="row" key={k}>
-                      {t(a, b)}{" "}
-                      <b>
-                        {readings.length
-                          ? Math.min(...readings) +
-                            " – " +
-                            Math.max(...readings)
-                          : "—"}
-                      </b>
+                <div data-report-text>
+                  <h3>{t("Weekly report", "साप्ताहिक रिपोर्ट")}</h3>
+                  {day(6)} — {day()} · {week.length}/7
+                  {fields.slice(0, 5).map(([k, a, b]) => {
+                    const readings = week.filter((r) => r[k]).map((r) => +r[k]);
+                    return (
+                      <div className="row" key={k}>
+                        {t(a, b)}{" "}
+                        <b>
+                          {readings.length
+                            ? Math.min(...readings) +
+                              " – " +
+                              Math.max(...readings)
+                            : "—"}
+                        </b>
+                      </div>
+                    );
+                  })}
+                  <p>{answer(2) || weeklySummary(week)}</p>
+                </div>
+                {week.length > 0 && (
+                  <>
+                    <ForecastPicker
+                      t={t}
+                      forecast={forecast}
+                      onChange={setForecast}
+                      disabled={busy}
+                    />
+                    <div data-report-text>
+                      <ReportGuidance
+                        t={t}
+                        forecast={forecast}
+                        urgent={Boolean(today?.urgent)}
+                        worsening={
+                          week.some(
+                            (row) => row.change === "Worse" || row.urgent,
+                          ) || stats.some((item) => item.worse)
+                        }
+                        canExercise={Boolean(profile.plan)}
+                      />
+                      <ReportNotice t={t} />
                     </div>
-                  );
-                })}
-                <p>{answer(2) || weeklySummary(week)}</p>
+                    {reportActions()}
+                  </>
+                )}
                 <button
                   disabled={!week.length || !aiEnabled || busy}
                   className="primary"
                   onClick={() => analyze(2)}
                 >
                   {t("Generate weekly report", "साप्ताहिक रिपोर्ट बनाएँ")}
-                </button>
-                <button onClick={() => window.print()}>
-                  {t("Print / Save PDF", "प्रिंट / PDF")}
                 </button>
                 <div className="printOnly">
                   {week.map((r) => (
@@ -1387,20 +1568,34 @@ export default function Manager() {
                 </p>
               )}
             </article>
-            <article className="accent">
-              <h3>
-                <Sparkles />
-                {localReply && !uploadMode
-                  ? t("Built-in answer · No AI", "स्थानीय उत्तर · बिना AI")
-                  : t("AI response", "AI उत्तर")}
-              </h3>
-              <p>
-                {reply ||
-                  t(
-                    "Educational information only. Confirm clinical decisions with your doctor.",
-                    "केवल जानकारी। डॉक्टर से परामर्श करें।",
-                  )}
-              </p>
+            <article
+              className="accent"
+              id={
+                uploadMode && (reply || profile.reviewed) ? "print" : undefined
+              }
+            >
+              <div data-report-text>
+                <h3>
+                  <Sparkles />
+                  {localReply && !uploadMode
+                    ? t("Built-in answer · No AI", "स्थानीय उत्तर · बिना AI")
+                    : t("AI response", "AI उत्तर")}
+                </h3>
+                <p>
+                  {reply ||
+                    t(
+                      "Educational information only. Confirm clinical decisions with your doctor.",
+                      "केवल जानकारी। डॉक्टर से परामर्श करें।",
+                    )}
+                </p>
+                {uploadMode && (reply || profile.reviewed) && (
+                  <>
+                    {!reply && <p>{profile.reviewed}</p>}
+                    <ReportNotice t={t} />
+                  </>
+                )}
+              </div>
+              {uploadMode && (reply || profile.reviewed) && reportActions()}
               {uploadMode && reply && (
                 <button
                   onClick={() => persist({ ...profile, reviewed: reply })}
@@ -1408,7 +1603,6 @@ export default function Manager() {
                   {t("I reviewed this · Save", "समीक्षा की · सहेजें")}
                 </button>
               )}
-              <p>{profile.reviewed}</p>
             </article>
           </div>
         )}

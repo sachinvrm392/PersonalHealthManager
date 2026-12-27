@@ -72,12 +72,14 @@ export const hindi = {
   Patient: "मरीज़",
   Caregiver: "देखभालकर्ता",
 };
-export function comparison(rows) {
+export function comparison(rows, date = day()) {
+  const dateBefore = (days) =>
+    new Date(Date.parse(date) - days * 86400000).toISOString().slice(0, 10);
   return fields.map(([key, label, , unit]) => {
-    const current = rows.find((r) => r.date === day())?.[key] || null;
-    const yesterday = rows.find((r) => r.date === day(1))?.[key] || null;
+    const current = rows.find((r) => r.date === date)?.[key] || null;
+    const yesterday = rows.find((r) => r.date === dateBefore(1))?.[key] || null;
     const prior = rows
-      .filter((r) => r.date < day() && r.date >= day(7) && r[key])
+      .filter((r) => r.date < date && r.date >= dateBefore(7) && r[key])
       .map((r) => r[key]);
     const numeric = typeof unit === "string";
     const average =
