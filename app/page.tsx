@@ -61,7 +61,23 @@ import {
 
 // Read-only presentation data. Never add these rows to the patient profile.
 function demoReadings() {
+  const earlier = Array.from({ length: 40 }, (_, i) => {
+    const change = Math.round(
+      1.4 * Math.sin(i * 0.45) + 0.7 * Math.cos(i * 1.8),
+    );
+    return [
+      96 - change,
+      82 + change * 4 + (i % 3),
+      36.7 + change / 10,
+      123 + change * 3,
+      78 + change,
+      change > 0 ? 2 : 1,
+      change > 1 ? 2 : i % 3 ? 1 : 0,
+      26 - change * 4,
+    ];
+  });
   return [
+    ...earlier,
     [97, 78, 36.6, 120, 78, 1, 0, 30],
     [96, 82, 36.7, 124, 80, 1, 1, 27],
     [97, 77, 36.6, 119, 77, 0, 0, 32],
@@ -84,7 +100,7 @@ function demoReadings() {
     [97, 78, 36.7, 120, 78, 1, 0, 30],
   ]
     .map(([oxygen, pulse, temp, sys, dia, breath, cough, minutes], i) => ({
-      date: day(19 - i),
+      date: day(59 - i),
       oxygen,
       pulse,
       temp,
@@ -101,7 +117,10 @@ export default function Manager() {
   const [shareMeds, setShareMeds] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [demo, setDemo] = useState(false);
-  const [demoDays, setDemoDays] = useState(20);
+  const [demoDays, setDemoDays] = useState(60);
+  const [offset, selectOffset] = useState(0);
+  const [samples, setSamples] = useState<any[]>([]);
+
   const [demoMetric, setDemoMetric] = useState(0);
   const [checking, setChecking] = useState(true);
   const [pendingReports, setPendingReports] = useState<PendingReport[]>([]);
@@ -171,6 +190,17 @@ export default function Manager() {
       days(data.remaining);
       const presentation =
         new URLSearchParams(location.search).get("demo") === "1";
+      if (presentation) {
+        const result = await db
+          .from("demo_history")
+          .select("*")
+          .order("days_ago");
+        if (!active) return;
+        if (result.data?.length === 60)
+          setSamples(result.data.map((r) => ({ ...r, date: day(r.days_ago) })));
+        else
+          notify("Sample history unavailable. Showing local fictional data.");
+      }
       setDemo(presentation);
       if (!presentation && !data.payload?.name) open(6);
       setProfile({
@@ -236,7 +266,11 @@ export default function Manager() {
   const week = rows.filter((r) => r.date >= day(6) && r.date <= day());
   const reportEntry = rows.find((r) => r.date === reportDate);
   const stats = comparison(rows, reportDate);
-  const dashboardRows = demo ? demoReadings() : rows;
+  const dashboardRows = demo
+    ? samples.length === 60
+      ? samples
+      : demoReadings()
+    : rows;
   const vital = vitalSnapshot(dashboardRows, day(), day(1));
   function switchView(showDemo: boolean) {
     setDemo(showDemo);
@@ -249,6 +283,9 @@ export default function Manager() {
   const answer = (k) =>
     profile.answers[(k === 0 && screen === 2 ? reportDate : day()) + hi + k];
   const historyDays = demo ? demoDays : range;
+  const selectedOffset = Math.min(offset, historyDays - 1);
+  const selectedDate = day(selectedOffset);
+  const selected = dashboardRows.find((row) => row.date === selectedDate);
   const visible = dashboardRows.filter((r) => r.date >= day(historyDays - 1));
   function go(n) {
     setNavOpen(false);
@@ -774,6 +811,16 @@ export default function Manager() {
       <ResponsiveContainer width="100%" height={210}>
         <AreaChart
           data={points}
+          onClick={(state) => {
+            const index = Number(state.activeTooltipIndex);
+            if (
+              screen === 3 &&
+              Number.isInteger(index) &&
+              index >= 0 &&
+              index < length
+            )
+              selectOffset(length - 1 - index);
+          }}
           margin={{ top: 12, right: 20, bottom: 0, left: 0 }}
         >
           <defs>
@@ -800,6 +847,13 @@ export default function Manager() {
               strokeDasharray="5 4"
             />
           )}
+          {screen === 3 && (
+            <ReferenceLine
+              x={selectedDate.slice(5)}
+              stroke="#0d9488"
+              strokeWidth={2}
+            />
+          )}
           <Tooltip formatter={(v) => [format(v), t(label, local)]} />
           <Area
             type="linear"
@@ -807,7 +861,7 @@ export default function Manager() {
             fill={"url(#tint" + index + ")"}
             stroke="#00877e"
             strokeWidth={3}
-            dot={{ r: 4, fill: "#fff", strokeWidth: 2 }}
+            dot={{ r: length > 30 ? 2 : 4, fill: "#fff", strokeWidth: 2 }}
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -1163,8 +1217,8 @@ export default function Manager() {
                   </strong>
                   <div>
                     {t(
-                      "20 daily check-ins · Separate from your health record",
-                      "20 दैनिक जाँच · आपके स्वास्थ्य रिकॉर्ड से अलग",
+                      "60 daily check-ins · Separate from your health record",
+                      "60 दैनिक जाँच · आपके स्वास्थ्य रिकॉर्ड से अलग",
                     )}
                   </div>
                 </div>
@@ -1235,18 +1289,18 @@ export default function Manager() {
                     {chart(demoMetric, 10, dashboardRows)}
                     <button
                       onClick={() => {
-                        setDemoDays(20);
+                        setDemoDays(60);
                         go(3);
                       }}
                     >
-                      {t("Explore 20-day history", "20 दिन का इतिहास देखें")}{" "}
+                      {t("Explore 60-day history", "60 दिन का इतिहास देखें")}{" "}
                       <ArrowRight />
                     </button>
                     <br />{" "}
                     <small>
                       {t(
-                        "Day 14 · Rajesh reviewed his care plan with his clinician.",
-                        "दिन 14 · राजेश ने डॉक्टर के साथ देखभाल योजना की समीक्षा की।",
+                        "Day 54 · Rajesh reviewed his care plan with his clinician.",
+                        "दिन 54 · राजेश ने डॉक्टर के साथ देखभाल योजना की समीक्षा की।",
                       )}
                     </small>
                   </article>
@@ -1257,8 +1311,8 @@ export default function Manager() {
                     </h3>
                     <p>
                       {t(
-                        "On day 14, oxygen saturation dipped to 93% and pulse rose to 96 bpm. Rajesh contacted his care team and followed their plan.",
-                        "दिन 14 पर ऑक्सीजन 93% और नाड़ी 96 थी। राजेश ने डॉक्टर से संपर्क किया और उनकी योजना का पालन किया।",
+                        "On day 54, oxygen saturation dipped to 93% and pulse rose to 96 bpm. Rajesh contacted his care team and followed their plan.",
+                        "दिन 54 पर ऑक्सीजन 93% और नाड़ी 96 थी। राजेश ने डॉक्टर से संपर्क किया और उनकी योजना का पालन किया।",
                       )}
                     </p>
                     <p>
@@ -1726,11 +1780,14 @@ export default function Manager() {
                   ))}
                 </div>
                 <div>
-                  {(demo ? [7, 20] : [7, 30]).map((n) => (
+                  {[7, 30, 60].map((n) => (
                     <button
                       key={n}
                       aria-pressed={historyDays === n}
-                      onClick={() => (demo ? setDemoDays(n) : period(n))}
+                      onClick={() => {
+                        selectOffset(0);
+                        demo ? setDemoDays(n) : period(n);
+                      }}
                     >
                       {n} {t("days", "दिन")}
                     </button>
@@ -1738,6 +1795,33 @@ export default function Manager() {
                 </div>
               </div>
               {chart(metric, historyDays, dashboardRows)}
+              <div className="row">
+                <strong aria-live="polite">
+                  {selectedDate} · {t(fields[metric][1], fields[metric][2])} ·{" "}
+                  {selected?.[fields[metric][0]]
+                    ? translate(selected[fields[metric][0]]) +
+                      (metric === 0 ? "%" : metric === 1 ? " bpm" : "")
+                    : t("No reading", "माप नहीं है")}
+                </strong>
+                <small>
+                  {visible.length} / {historyDays}{" "}
+                  {t("days recorded", "दिन दर्ज")}
+                </small>
+              </div>
+              <label>
+                {t("Explore by date", "तारीख चुनें")}
+                <input
+                  type="range"
+                  min="0"
+                  max={historyDays - 1}
+                  value={historyDays - 1 - selectedOffset}
+                  aria-valuetext={selectedDate}
+                  onChange={(e) =>
+                    selectOffset(historyDays - 1 - Number(e.target.value))
+                  }
+                />
+              </label>
+
               {demo && (
                 <p>
                   <b style={{ color: "#92400e" }}>

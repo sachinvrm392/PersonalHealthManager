@@ -10,9 +10,9 @@ A bilingual web app for people living with chronic obstructive pulmonary disease
 
 1. Open the demo link and sign in. New users can sign up with email and password and confirm their email.
 2. On **Dashboard**, review the fictional patient's latest vital signs and 10-day trend.
-3. Select **Explore 20-day history**. Switch between oxygen saturation, heart rate, breathlessness, and cough. The dashed line marks a simulated care-plan review on day 14.
+3. Select **Explore 60-day history**. Switch between oxygen saturation, heart rate, breathlessness, and cough. The dashed line marks a simulated care-plan review on day 54.
 4. Compare the review day with the last three days. The fictional improvement illustrates how to read the charts. It does not demonstrate a treatment effect.
-5. Choose **View my records** or **View my dashboard** to leave the demo. The demo readings are generated separately and never added to the patient's saved history.
+5. Choose **View my records** or **View my dashboard** to leave the demo. The demo readings are stored separately in Supabase as rolling day offsets and never added to the patient's saved history.
 
 ## What patients can do
 
@@ -53,10 +53,12 @@ npm ci
 
 ### 1. Configure Supabase
 
-In a fresh project, run both SQL files once in the Supabase SQL editor, in this order.
+In a fresh project, run the SQL files once in the Supabase SQL editor, in this order.
 
 1. [Patient profiles, check-ins, and account functions](supabase/migrations/20261226_profile.sql)
 2. [Private report bucket and access policies](supabase/migrations/20261227_checkin_reports.sql)
+
+3. [Fictional history for the 60-day demo](supabase/migrations/20261228_demo.sql)
 
 Enable email/password sign-up and email confirmation. Configure the site URL and allowed redirects for your environment, including `http://localhost:3000` for local development.
 
