@@ -7,6 +7,7 @@ import {
   type PendingReport,
 } from "./CheckInReports";
 import GuideContent from "./asthma-copd/GuideContent";
+import ChangePassword from "./ChangePassword";
 import Landing from "./Landing";
 import {
   ForecastPicker,
@@ -2571,6 +2572,7 @@ export default function Manager() {
               <button className="primary">{t("Save profile", "सहेजें")}</button>
             </form>
             <article>
+              {!guest && <ChangePassword user={user} t={t} />}
               {toggle}
               <a
                 download="health.json"
