@@ -64,38 +64,6 @@ import {
 } from "./model";
 
 // Read-only presentation data. Never add these rows to the patient profile.
-type HistoryRx = {
-  source: string;
-  followUp: string;
-  items: {
-    medicine: string;
-    pattern: string;
-    timing: string;
-    frequency: string;
-    days: number;
-  }[];
-};
-function validRx(x: HistoryRx) {
-  const field = (v: unknown) =>
-    typeof v === "string" && v.trim().length > 0 && v.length <= 300;
-  return (
-    field(x?.source) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(x.followUp) &&
-    Array.isArray(x.items) &&
-    x.items.length > 0 &&
-    x.items.length <= 50 &&
-    x.items.every(
-      (i) =>
-        field(i?.medicine) &&
-        field(i.pattern) &&
-        field(i.timing) &&
-        field(i.frequency) &&
-        Number.isInteger(i.days) &&
-        i.days > 0 &&
-        i.days <= 365,
-    )
-  );
-}
 function demoReadings() {
   const earlier = Array.from({ length: 40 }, (_, i) => {
     const change = Math.round(
@@ -230,7 +198,12 @@ export default function Manager() {
         consent: true,
         done: {},
         answers: {},
-        rows: demoReadings(),
+        rows: demoReadings().map((row, i) => ({
+          ...row,
+          meds: i === 4 ? "No" : "Yes",
+          inhaler: "Yes",
+          uses: String([0, 1, 0, 1, 2, 1, 2][i % 7]),
+        })),
         reportHistory: [],
       });
       period(30);
@@ -309,7 +282,6 @@ export default function Manager() {
     document.documentElement.lang = hi ? "hi" : "en";
   }, [hi]);
   const [reviewing, setReviewing] = useState(false);
-  const [draftRx, setDraftRx] = useState<HistoryRx | null>(null);
   if (checking)
     return (
       <div className="welcome" role="status">
@@ -1162,158 +1134,75 @@ export default function Manager() {
     </button>
   );
   function medicationList(exportable = false) {
-    const records: HistoryRx[] =
-      guest || demo ? [] : profile.historicalRx || [];
+    if (guest)
+      return (
+        <section className="medicationList sampleRx">
+          <h3>{t("Sample medication plan", "दवा योजना का उदाहरण")}</h3>
+          <strong>
+            {t(
+              "Fictional medicines · For demonstration only. Do not use for treatment.",
+              "काल्पनिक दवाएँ · केवल उदाहरण। इलाज के लिए उपयोग न करें।",
+            )}
+          </strong>
+          <p>
+            {day(-1)} – {day(-7)} · {t("Daily for 7 days", "रोज़ 7 दिन")}
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>{t("Sample medicine", "उदाहरण दवा")}</th>
+                <th>{t("Pattern", "क्रम")}</th>
+                <th>{t("Timing", "समय")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ["Inhaler A", "0–1–0", "Afternoon", "दोपहर"],
+                ["Tablet B", "1–0–1", "Morning and night", "सुबह और रात"],
+                ["Tablet C", "0–0–1", "After dinner", "रात के खाने के बाद"],
+                ["Nasal spray D", "1–0–1", "Morning and night", "सुबह और रात"],
+                ["Respule E", "1–0–1", "Morning and night", "सुबह और रात"],
+                [
+                  "Syrup F",
+                  "1–1–1–1",
+                  "After breakfast, lunch, evening snack and dinner",
+                  "नाश्ते, दोपहर के भोजन, शाम के नाश्ते और रात के खाने के बाद",
+                ],
+                [
+                  "Tablet G",
+                  "1–0–1",
+                  "After breakfast and dinner",
+                  "नाश्ते और रात के खाने के बाद",
+                ],
+                [
+                  "Capsule H",
+                  "1–0–1",
+                  "After breakfast and dinner",
+                  "नाश्ते और रात के खाने के बाद",
+                ],
+                ["Tablet I", "1–0–0", "After breakfast", "नाश्ते के बाद"],
+                ["Capsule J", "1–0–0", "Before breakfast", "नाश्ते से पहले"],
+              ].map(([name, pattern, en, hindi]) => (
+                <tr key={name}>
+                  <th scope="row">{name}</th>
+                  <td>{pattern}</td>
+                  <td>{t(en, hindi)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <small>
+            {t(
+              "1 marks a scheduled time, 0 marks a gap. The numbers are not dose amounts.",
+              "1 निर्धारित समय है, 0 खाली समय। ये खुराक की मात्रा नहीं हैं।",
+            )}
+          </small>
+        </section>
+      );
     const list = demo ? "" : profile.medications?.trim();
     return (
       <div className="medicationList">
         <h3>{t("Medication review", "दवाओं की समीक्षा")}</h3>
-        {!guest && !demo && (
-          <>
-            {records.length > 0 && exportable && (
-              <label className="report-controls">
-                <input
-                  type="checkbox"
-                  checked={shareMeds}
-                  onChange={(e) => setShareMeds(e.target.checked)}
-                />
-                {t(
-                  "Include medication history, list, schedule and dose notes in PDF and shared copy",
-                  "PDF और साझा प्रति में दवा इतिहास, सूची और खुराक जोड़ें",
-                )}
-              </label>
-            )}
-            {[...records, ...(draftRx ? [draftRx] : [])].map((rx, index) => (
-              <section
-                key={index}
-                className={
-                  rx === draftRx || (exportable && !shareMeds)
-                    ? "report-controls"
-                    : ""
-                }
-              >
-                <h4>
-                  {rx === draftRx
-                    ? t("Preview · Unsaved", "पूर्वावलोकन")
-                    : t("Historical prescription", "पुराना पर्चा")}{" "}
-                  · {rx.source}
-                </h4>
-                <p>
-                  {t("Follow-up on original", "मूल पर्चे पर फ़ॉलो-अप")} ·{" "}
-                  {rx.followUp}
-                </p>
-                <strong>
-                  {t(
-                    "For review only. Start date unknown. Do not restart from this record.",
-                    "केवल समीक्षा हेतु। आरंभ तिथि अज्ञात। इससे दवा दोबारा शुरू न करें।",
-                  )}
-                </strong>
-                {rx.items.map((item, i) => (
-                  <div className="rxLine" key={i}>
-                    <b>
-                      {i + 1}. {item.medicine}
-                    </b>
-                    <div>
-                      {t("Recorded pattern", "दर्ज खुराक")} · {item.pattern} ·{" "}
-                      {item.frequency} · {item.days} {t("days", "दिन")}
-                    </div>
-                    {item.timing}
-                  </div>
-                ))}
-              </section>
-            ))}
-            {screen === 2 && (
-              <div className="report-controls">
-                {draftRx ? (
-                  <>
-                    <button
-                      disabled={busy}
-                      onClick={async () => {
-                        loading(true);
-                        try {
-                          if (
-                            await persist({
-                              ...profile,
-                              historicalRx: [...records, draftRx],
-                            })
-                          ) {
-                            setDraftRx(null);
-                            notify(
-                              t("Prescription history saved", "पर्चा सहेजा गया"),
-                            );
-                          }
-                        } finally {
-                          loading(false);
-                        }
-                      }}
-                    >
-                      {t("Save history to", "इतिहास सहेजें")} {user.email}
-                    </button>
-                    <button disabled={busy} onClick={() => setDraftRx(null)}>
-                      {t("Cancel", "रद्द करें")}
-                    </button>
-                  </>
-                ) : (
-                  <label>
-                    {t(
-                      "Import prescription history (.json)",
-                      "पुराना पर्चा जोड़ें (.json)",
-                    )}
-                    <input
-                      type="file"
-                      accept=".json"
-                      disabled={busy}
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (!file) return;
-                        try {
-                          if (file.size > 80000) throw Error();
-                          const rx = JSON.parse(await file.text());
-                          if (!validRx(rx)) throw Error();
-                          if (
-                            records.some(
-                              (r) =>
-                                r.source === rx.source &&
-                                r.followUp === rx.followUp,
-                            )
-                          )
-                            return notify(t("Already saved", "पहले से सहेजा गया"));
-                          setDraftRx({
-                            source: rx.source,
-                            followUp: rx.followUp,
-                            items: rx.items.map(
-                              ({
-                                medicine,
-                                pattern,
-                                timing,
-                                frequency,
-                                days,
-                              }) => ({
-                                medicine,
-                                pattern,
-                                timing,
-                                frequency,
-                                days,
-                              }),
-                            ),
-                          });
-                        } catch {
-                          notify(
-                            t(
-                              "Choose a valid medication history JSON file.",
-                              "सही JSON फ़ाइल चुनें",
-                            ),
-                          );
-                        }
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-            )}
-          </>
-        )}
         {list ? (
           <>
             <div className={exportable && !shareMeds ? "report-controls" : ""}>
@@ -1328,7 +1217,7 @@ export default function Manager() {
                 {list}
               </p>
             </div>
-            {exportable && !records.length && (
+            {exportable && (
               <label className="report-controls">
                 <input
                   type="checkbox"
@@ -1343,14 +1232,12 @@ export default function Manager() {
             )}
           </>
         ) : (
-          !records.length && (
-            <p>
-              {t(
-                "No medication notes entered. Use your clinician’s written plan.",
-                "दवाएँ दर्ज नहीं हैं। डॉक्टर से दवाओं की लिखित योजना लें।",
-              )}
-            </p>
-          )
+          <p>
+            {t(
+              "No medication notes entered. Use your clinician’s written plan.",
+              "दवाएँ दर्ज नहीं हैं। डॉक्टर से दवाओं की लिखित योजना लें।",
+            )}
+          </p>
         )}
         <p>
           {t(

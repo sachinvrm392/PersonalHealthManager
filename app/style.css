@@ -749,4 +749,4 @@ aside .guideLink {padding:10px;font-size:14px}
 @keyframes reviewBreath{50%{transform:scale(1.12)}}
 @media(prefers-reduced-motion:reduce){.lungReview i,.lungReview img{animation:none}.lungReview progress{display:none}}
 
-.rxLine{padding:10px 0;border-bottom:1px solid #829da655;overflow-wrap:anywhere;break-inside:avoid}
+.sampleRx tr{break-inside:avoid}.sampleRx td:nth-child(2){white-space:nowrap}.sampleRx th{overflow-wrap:anywhere}.sampleRx table{margin:10px 0}.sampleRx strong{display:block;color:inherit}@media print{.sampleRx{break-inside:avoid}.sampleRx :is(td,th){padding:5px}}
