@@ -276,6 +276,7 @@ export default function Manager() {
   useEffect(() => {
     document.documentElement.lang = hi ? "hi" : "en";
   }, [hi]);
+  const [reviewing, setReviewing] = useState(false);
   if (checking)
     return (
       <div className="welcome" role="status">
@@ -597,13 +598,44 @@ export default function Manager() {
     respond("");
     setLocalReply(false);
     loading(true);
+    const selected = current.rows.find((r) => r.date === date);
+    const timed = kind === 0 && selected && !needsCare(selected, true);
+    const deadline = performance.now() + 20000;
+    const finishReview = async () => {
+      if (timed)
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.max(0, deadline - performance.now())),
+        );
+    };
+    if (kind === 0) setReviewing(true);
     try {
       if (guest) {
         const result =
           t("Guest demo · Local example", "अतिथि डेमो · स्थानीय उदाहरण") +
           "\n" +
           (kind === 0
-            ? overview(current.rows, date, t)
+            ? overview(current.rows, date, t) +
+              "\n\n" +
+              (selected &&
+              (needsCare(selected, true) || selected.change === "Worse")
+                ? t(
+                    "Guidance · Review the warning and follow your written action plan. Contact your care team.",
+                    "सलाह · चेतावनी देखें और अपनी कार्य योजना के अनुसार डॉक्टर से संपर्क करें।",
+                  )
+                : t(
+                    "Guidance · Track changes in breathing, activity and rescue inhaler use for your next visit.",
+                    "सलाह · अगली मुलाकात के लिए साँस, गतिविधि और राहत इनहेलर का उपयोग दर्ज करें।",
+                  )) +
+              "\n\n" +
+              t(
+                "Precautions · Avoid smoke and follow your prescribed plan. Do not change doses based on this summary.",
+                "सावधानी · धुएँ से बचें। इस सारांश के आधार पर खुराक न बदलें।",
+              ) +
+              "\n\n" +
+              t(
+                "Investigations to discuss · Ask whether your last spirometry result is available and whether follow-up testing is needed.",
+                "जाँच · डॉक्टर से पिछली स्पाइरोमेट्री और दोबारा जाँच की ज़रूरत पर चर्चा करें।",
+              )
             : kind === 2
               ? weeklySummary(
                   current.rows.filter(
@@ -625,6 +657,7 @@ export default function Manager() {
           answer: result,
           readings: [],
         };
+        await finishReview();
         await persist({
           ...current,
           answers: { ...current.answers, [date + hi + kind]: result },
@@ -691,6 +724,7 @@ export default function Manager() {
         useFallback(kind);
         return;
       }
+      if (response.ok && result.answer) await finishReview();
       if (result.saved) setProfile(result.saved.profile);
       if (result.id) {
         localStorage.setItem(
@@ -739,6 +773,7 @@ export default function Manager() {
       );
     } finally {
       setAiTask(null);
+      setReviewing(false);
       loading(false);
     }
   }
@@ -1364,7 +1399,7 @@ export default function Manager() {
             </small>
           </div>
         )}
-        {(message || busy) && (
+        {(message || (busy && !reviewing)) && (
           <div className="notice" role="status">
             {aiTask !== null ? (
               <>
@@ -1911,62 +1946,104 @@ export default function Manager() {
             </article>
             <div>
               <article className="accent" data-report-text>
-                <h3>
-                  <Sparkles />
-                  {guest
-                    ? t("Calculated summary", "गणना का सारांश")
-                    : answer(0)
-                      ? menu[2]
-                      : t("Calculated comparison", "गणना से तुलना")}
-                </h3>
-                <p>
-                  {answer(0) ||
-                    (reportEntry
-                      ? overview(rows, reportDate, t)
-                      : t(
-                          "Complete today’s check-in first.",
-                          "आज की जाँच पूरी करें।",
-                        ))}
-                </p>
-                {!guest && !!reportEntry?.reports?.length && (
-                  <div className="report-controls">
-                    <h3>
-                      {t("Review supporting documents", "दस्तावेज़ों की समीक्षा")}
-                    </h3>
-                    {reportEntry.reports.map((r) => (
-                      <div key={r.id}>{r.name}</div>
-                    ))}
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={reviewFiles}
-                        disabled={busy}
-                        onChange={(e) => permitFiles(e.target.checked)}
-                      />
+                {reviewing ? (
+                  <div className="lungReview" role="status">
+                    <div aria-hidden="true">
+                      <i />
+                      <i />
+                      <i />
+                      <img src="/lungs.svg" alt="" width="72" height="72" />
+                    </div>
+                    <strong>
+                      {guest
+                        ? t(
+                            "Simulated review · Guest demo",
+                            "अतिथि डेमो · उदाहरण समीक्षा",
+                          )
+                        : t(
+                            "Preparing your AI report",
+                            "AI रिपोर्ट तैयार हो रही है",
+                          )}
+                    </strong>
+                    <span>
                       {t(
-                        "Send all files listed above to OpenAI with this check-in history. Use only written reports or prescription photos, not scans of anatomy. The saved summary and PDF may contain medication details. Verify with your clinician.",
-                        "ऊपर की सभी फ़ाइलें जाँच इतिहास के साथ OpenAI को भेजें। केवल लिखित रिपोर्ट या पर्चे की तस्वीरें भेजें। सारांश और PDF में दवा का विवरण आ सकता है। डॉक्टर से जाँचें।",
+                        "Vital signs · Symptoms · Daily activity",
+                        "माप · लक्षण · दैनिक गतिविधि",
                       )}
-                    </label>
+                    </span>
+                    <progress
+                      aria-label={t("Preparing summary", "सारांश बन रहा है")}
+                    />
+                    <small>
+                      {t(
+                        "Allow at least 20 seconds. Your summary will appear here.",
+                        "कम से कम 20 सेकंड प्रतीक्षा करें। सारांश यहाँ दिखेगा।",
+                      )}
+                    </small>
                   </div>
+                ) : (
+                  <>
+                    <h3>
+                      <Sparkles />
+                      {guest
+                        ? t("Calculated summary", "गणना का सारांश")
+                        : answer(0)
+                          ? menu[2]
+                          : t("Calculated comparison", "गणना से तुलना")}
+                    </h3>
+                    <p>
+                      {answer(0) ||
+                        (reportEntry
+                          ? overview(rows, reportDate, t)
+                          : t(
+                              "Complete today’s check-in first.",
+                              "आज की जाँच पूरी करें।",
+                            ))}
+                    </p>
+                    {!guest && !!reportEntry?.reports?.length && (
+                      <div className="report-controls">
+                        <h3>
+                          {t(
+                            "Review supporting documents",
+                            "दस्तावेज़ों की समीक्षा",
+                          )}
+                        </h3>
+                        {reportEntry.reports.map((r) => (
+                          <div key={r.id}>{r.name}</div>
+                        ))}
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={reviewFiles}
+                            disabled={busy}
+                            onChange={(e) => permitFiles(e.target.checked)}
+                          />
+                          {t(
+                            "Send all files listed above to OpenAI with this check-in history. Use only written reports or prescription photos, not scans of anatomy. The saved summary and PDF may contain medication details. Verify with your clinician.",
+                            "ऊपर की सभी फ़ाइलें जाँच इतिहास के साथ OpenAI को भेजें। केवल लिखित रिपोर्ट या पर्चे की तस्वीरें भेजें। सारांश और PDF में दवा का विवरण आ सकता है। डॉक्टर से जाँचें।",
+                          )}
+                        </label>
+                      </div>
+                    )}
+                    <button
+                      disabled={busy || !reportEntry || !aiEnabled}
+                      onClick={() =>
+                        analyze(
+                          0,
+                          profile,
+                          reportDate,
+                          reviewFiles && !guest
+                            ? (reportEntry.reports || []).map((r) => r.id)
+                            : [],
+                        )
+                      }
+                    >
+                      {guest
+                        ? t("Refresh local summary", "सारांश अपडेट करें")
+                        : t("Generate daily AI summary", "दैनिक AI सारांश बनाएँ")}
+                    </button>
+                  </>
                 )}
-                <button
-                  disabled={busy || !reportEntry || !aiEnabled}
-                  onClick={() =>
-                    analyze(
-                      0,
-                      profile,
-                      reportDate,
-                      reviewFiles && !guest
-                        ? (reportEntry.reports || []).map((r) => r.id)
-                        : [],
-                    )
-                  }
-                >
-                  {guest
-                    ? t("Refresh local summary", "सारांश अपडेट करें")
-                    : t("Generate daily AI summary", "दैनिक AI सारांश बनाएँ")}
-                </button>
               </article>
               {reportEntry && (
                 <>

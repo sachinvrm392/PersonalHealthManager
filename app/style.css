@@ -736,3 +736,15 @@ aside .guideLink {padding:10px;font-size:14px}
  header summary {justify-content:center;min-height:32px}
 }
 .doseDay {padding:10px 0;border-bottom:1px solid #809ba94d;break-inside:avoid;overflow-wrap:anywhere}.doseDay p{margin:4px 0}
+
+.lungReview{display:grid;justify-items:center;gap:10px;text-align:center;padding:12px 0}
+.lungReview>div{position:relative;display:grid;place-items:center;width:160px;height:160px;perspective:440px;background:radial-gradient(circle,#14b8a645,transparent 70%)}
+.lungReview i{position:absolute;inset:12px;border:2px solid #0dafa68c;border-radius:50%;transform:rotateZ(var(--axis,0deg)) rotateX(62deg);animation:reviewOrbit 4s linear infinite}
+.lungReview i:nth-child(2){--axis:60deg;animation-duration:5s}
+.lungReview i:nth-child(3){--axis:120deg;animation-duration:6s}
+.lungReview i:before{content:"";position:absolute;top:-5px;left:47%;width:10px;height:10px;border-radius:50%;background:#0faea3;box-shadow:0 0 10px #2dd4bf}
+.lungReview img{animation:reviewBreath 4s ease-in-out infinite}
+.lungReview progress{accent-color:#00988d;max-width:90%}
+@keyframes reviewOrbit{to{transform:rotateZ(var(--axis,0deg)) rotateX(62deg) rotateZ(360deg)}}
+@keyframes reviewBreath{50%{transform:scale(1.12)}}
+@media(prefers-reduced-motion:reduce){.lungReview i,.lungReview img{animation:none}.lungReview progress{display:none}}
