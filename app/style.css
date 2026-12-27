@@ -561,3 +561,8 @@ header details {
     overflow: visible;
   }
 }
+
+.demoBanner {background:#e1f5f3;border-color:#acdcd6;padding:16px 22px;margin-bottom:18px;gap:12px;flex-wrap:wrap}
+.demoBanner b {background:#fff;color:#05665c;padding:8px 14px;border-radius:24px}
+.demoTabs {display:flex;flex-wrap:wrap;margin-bottom:12px}
+.demoTabs button {font-size:14px;padding:8px 12px}

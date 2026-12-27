@@ -55,7 +55,12 @@ export default function EmailAuth({ t, signup, setSignup }) {
         return;
       }
       if (data.session) {
-        location.replace(location.origin);
+        location.replace(
+          location.origin +
+            (new URLSearchParams(location.search).get("demo") === "1"
+              ? "/?demo=1"
+              : ""),
+        );
         return;
       }
       setSignup(false);

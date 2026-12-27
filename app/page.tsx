@@ -46,7 +46,37 @@ import {
 } from "recharts";
 import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
 
+// Read-only presentation data. Never add these rows to the patient profile.
+function demoReadings() {
+  return [
+    [96, 81, 36.7, 123, 79, 1, 1, 25],
+    [94, 89, 37.1, 130, 82, 2, 2, 16],
+    [95, 85, 36.8, 126, 80, 1, 1, 21],
+    [93, 96, 37.3, 135, 86, 2, 2, 10],
+    [94, 91, 37.1, 131, 83, 2, 2, 14],
+    [96, 83, 36.8, 125, 80, 1, 1, 22],
+    [95, 86, 37, 128, 81, 2, 1, 18],
+    [97, 79, 36.7, 121, 78, 1, 1, 26],
+    [96, 80, 36.6, 122, 79, 1, 0, 28],
+    [97, 78, 36.7, 120, 78, 1, 0, 30],
+  ]
+    .map(([oxygen, pulse, temp, sys, dia, breath, cough, minutes], i) => ({
+      date: day(9 - i),
+      oxygen,
+      pulse,
+      temp,
+      sys,
+      dia,
+      breath: severity[breath],
+      cough: severity[cough],
+      minutes,
+    }))
+    .reverse();
+}
+
 export default function Manager() {
+  const [demo, setDemo] = useState(false);
+  const [demoMetric, setDemoMetric] = useState(0);
   const [checking, setChecking] = useState(true);
   const [pendingReports, setPendingReports] = useState<PendingReport[]>([]);
   const [unlockedStep, unlock] = useState(0);
@@ -113,7 +143,10 @@ export default function Manager() {
       setUser(account);
       count(ledger(account.id));
       days(data.remaining);
-      if (!data.payload?.name) open(6);
+      const presentation =
+        new URLSearchParams(location.search).get("demo") === "1";
+      setDemo(presentation || !data.payload?.rows?.length);
+      if (!presentation && !data.payload?.name) open(6);
       setProfile({
         role: "Patient",
         rows: [],
@@ -177,13 +210,25 @@ export default function Manager() {
   const week = rows.filter((r) => r.date >= day(6) && r.date <= day());
   const reportEntry = rows.find((r) => r.date === reportDate);
   const stats = comparison(rows, reportDate);
-  const latest = (k) => rows.find((r) => r[k]);
+  const dashboardRows = demo ? demoReadings() : rows;
+  function switchView(showDemo: boolean) {
+    setDemo(showDemo);
+    const url = new URL(location.href);
+    if (showDemo) url.searchParams.set("demo", "1");
+    else url.searchParams.delete("demo");
+    window.history.replaceState(null, "", url);
+    if (!showDemo && !profile.name) open(6);
+  }
   const answer = (k) =>
     profile.answers[(k === 0 && screen === 2 ? reportDate : day()) + hi + k];
   const visible = rows.filter((r) => r.date >= day(range - 1));
   function go(n) {
     if (busy) return;
     notify("");
+    if (n !== 0 && demo) {
+      switchView(false);
+      if (!profile.name) return;
+    }
     if (n === 1) {
       edit(today || {});
       setPendingReports([]);
@@ -677,11 +722,11 @@ export default function Manager() {
       </div>
     );
   }
-  function chart(index, length = 7) {
+  function chart(index, length = 7, source = rows) {
     const [name, label, local, unit] = fields[index];
     const points = Array.from({ length }, (_, i) => {
       const date = day(length - i - 1),
-        val = rows.find((r) => r.date === date)?.[name];
+        val = source.find((r) => r.date === date)?.[name];
       return {
         date: date.slice(5),
         value:
@@ -701,7 +746,7 @@ export default function Manager() {
           margin={{ top: 12, right: 20, bottom: 0, left: 0 }}
         >
           <defs>
-            <linearGradient id="tint" x1="0" x2="0" y1="0" y2="1">
+            <linearGradient id={"tint" + index} x1="0" x2="0" y1="0" y2="1">
               <stop offset="0%" stopColor="#08aca3" stopOpacity={0.28} />
               <stop offset="100%" stopColor="#08aca3" stopOpacity={0} />
             </linearGradient>
@@ -720,7 +765,7 @@ export default function Manager() {
           <Area
             type="linear"
             dataKey="value"
-            fill="url(#tint)"
+            fill={"url(#tint" + index + ")"}
             stroke="#00877e"
             strokeWidth={3}
             dot={{ r: 4, fill: "#fff", strokeWidth: 2 }}
@@ -915,12 +960,21 @@ export default function Manager() {
             </small>
             <h1>
               {screen === 0
-                ? t("Hello, ", "नमस्ते, ") + profile.name
+                ? demo
+                  ? t("Demo patient · Rajesh Sharma", "डेमो रोगी · राजेश शर्मा")
+                  : t("Hello, ", "नमस्ते, ") + profile.name
                 : menu[screen] || "Personal Health Manager"}
             </h1>
           </div>
           {screen === 0 ? (
-            launch
+            <div>
+              <button aria-pressed={demo} onClick={() => switchView(!demo)}>
+                {demo
+                  ? t("View my dashboard", "मेरा डैशबोर्ड देखें")
+                  : t("10-day demo", "10 दिन का डेमो")}
+              </button>
+              {!demo && launch}
+            </div>
           ) : (
             <a href="tel:112">
               112 <Phone />
@@ -990,10 +1044,33 @@ export default function Manager() {
         )}
         {screen === 0 && (
           <>
+            {demo && (
+              <article className="demoBanner row">
+                <div>
+                  <strong>
+                    {t(
+                      "Hackathon demo · Fictional readings",
+                      "हैकाथॉन डेमो · काल्पनिक रिकॉर्ड",
+                    )}
+                  </strong>
+                  <div>
+                    {t(
+                      "10 daily check-ins · Separate from your health record",
+                      "10 दैनिक जाँच · आपके स्वास्थ्य रिकॉर्ड से अलग",
+                    )}
+                  </div>
+                </div>
+                <b>
+                  {t("Stable trend · Last 3 days", "स्थिर रुझान · पिछले 3 दिन")}
+                </b>
+              </article>
+            )}
             <div className="cards">
               {[Droplets, HeartPulse, Thermometer, Activity].map((Icon, i) => {
                 const [k, a, b, u] = fields[i],
-                  r = i === 3 ? rows.find((x) => x.sys && x.dia) : latest(k);
+                  r = dashboardRows.find((x) =>
+                    i === 3 ? x.sys && x.dia : x[k],
+                  );
                 return (
                   <article key={k}>
                     <h3>
@@ -1010,42 +1087,99 @@ export default function Manager() {
               })}
             </div>
             <div className="columns">
-              <article>
-                <div className="row">
-                  <h3>{t("Breathlessness", "साँस फूलना")}</h3>
-                  <small>{t("Last 7 days", "पिछले 7 दिन")}</small>
-                </div>
-                {chart(5)}
-                <button onClick={() => go(3)}>
-                  {menu[3]} <ArrowRight />
-                </button>
-              </article>
-              <article className="accent">
-                <h3>
-                  <Sparkles />
-                  {menu[2]}
-                </h3>
-                <p>
-                  {answer(0) ||
-                    (!today
-                      ? t(
-                          "Complete today’s check-in to compare your symptoms with the past week.",
-                          "सप्ताह से तुलना के लिए आज की जाँच करें।",
-                        )
-                      : t(
-                          "Your recorded comparison is ready.",
-                          "तुलना उपलब्ध है।",
-                        ))}
-                </p>
-                <button onClick={() => go(2)}>
-                  {t("Review changes", "बदलाव देखें")} →
-                </button>
-              </article>
+              {demo ? (
+                <>
+                  <article>
+                    <div className="row">
+                      <h3>{t("10-day trend", "10 दिन का रुझान")}</h3>
+                      <small>
+                        {day(9)} – {day()}
+                      </small>
+                    </div>
+                    <div className="demoTabs">
+                      {[0, 1, 5, 13].map((i) => (
+                        <button
+                          key={i}
+                          aria-pressed={demoMetric === i}
+                          onClick={() => setDemoMetric(i)}
+                        >
+                          {i === 0 ? "SpO₂ (%)" : t(fields[i][1], fields[i][2])}
+                        </button>
+                      ))}
+                    </div>
+                    {chart(demoMetric, 10, dashboardRows)}
+                    <small>
+                      {t(
+                        "Day 4 · Rajesh reviewed his care plan with his clinician.",
+                        "दिन 4 · राजेश ने डॉक्टर के साथ देखभाल योजना की समीक्षा की।",
+                      )}
+                    </small>
+                  </article>
+                  <article className="accent">
+                    <h3>
+                      <Sparkles />
+                      {t("Sample AI summary", "AI सारांश का उदाहरण")}
+                    </h3>
+                    <p>
+                      {t(
+                        "On day 4, oxygen saturation dipped to 93% and pulse rose to 96 bpm. Rajesh contacted his care team and followed their plan.",
+                        "दिन 4 पर ऑक्सीजन 93% और नाड़ी 96 थी। राजेश ने डॉक्टर से संपर्क किया और उनकी योजना का पालन किया।",
+                      )}
+                    </p>
+                    <p>
+                      {t(
+                        "Over the last three days, oxygen stayed at 96–97%, pulse at 78–80 bpm and breathlessness remained mild. Activity rose from 26 to 30 minutes.",
+                        "पिछले तीन दिन ऑक्सीजन 96–97%, नाड़ी 78–80 और साँस फूलना हल्का रहा। गतिविधि 26 से 30 मिनट हुई।",
+                      )}
+                    </p>
+                    <small>
+                      {t(
+                        "Simulated example only. It does not establish a treatment effect.",
+                        "यह काल्पनिक उदाहरण है। इससे उपचार का प्रभाव सिद्ध नहीं होता।",
+                      )}
+                    </small>
+                  </article>
+                </>
+              ) : (
+                <>
+                  <article>
+                    <div className="row">
+                      <h3>{t("Breathlessness", "साँस फूलना")}</h3>
+                      <small>{t("Last 7 days", "पिछले 7 दिन")}</small>
+                    </div>
+                    {chart(5)}
+                    <button onClick={() => go(3)}>
+                      {menu[3]} <ArrowRight />
+                    </button>
+                  </article>
+                  <article className="accent">
+                    <h3>
+                      <Sparkles />
+                      {menu[2]}
+                    </h3>
+                    <p>
+                      {answer(0) ||
+                        (!today
+                          ? t(
+                              "Complete today’s check-in to compare your symptoms with the past week.",
+                              "सप्ताह से तुलना के लिए आज की जाँच करें।",
+                            )
+                          : t(
+                              "Your recorded comparison is ready.",
+                              "तुलना उपलब्ध है।",
+                            ))}
+                    </p>
+                    <button onClick={() => go(2)}>
+                      {t("Review changes", "बदलाव देखें")} →
+                    </button>
+                  </article>
+                </>
+              )}
             </div>
             <div className="columns">
               <article>
                 <h3>{t("Recent check-ins", "हाल की जाँच")}</h3>
-                {rows.slice(0, 4).map((r) => (
+                {dashboardRows.slice(0, demo ? 10 : 4).map((r) => (
                   <details key={r.date}>
                     <summary className="row">
                       {r.date}
@@ -1054,34 +1188,49 @@ export default function Manager() {
                         <ChevronDown />
                       </b>
                     </summary>
-                    {detail(r)}
+                    {detail(r, !demo)}
                   </details>
                 ))}
               </article>
               <article>
-                <h3>{t("Quick access", "त्वरित पहुँच")}</h3>
-                {[
-                  t("Breathing exercises", "श्वास व्यायाम"),
-                  t("Home rehabilitation", "घर पर पुनर्वास"),
-                  t("Weekly report", "साप्ताहिक रिपोर्ट"),
-                ].map((x, i) => (
-                  <button
-                    className="link"
-                    key={x}
-                    onClick={() => {
-                      go(i === 2 ? 3 : 5);
-                      if (i === 1)
-                        setTimeout(
-                          () =>
-                            document.getElementById("rehab")?.scrollIntoView(),
-                          50,
-                        );
-                    }}
-                  >
-                    {x}
-                    <ArrowRight />
-                  </button>
-                ))}
+                {demo ? (
+                  <>
+                    <h3>
+                      {demoMetric === 5
+                        ? "SpO₂ (%)"
+                        : t("Breathlessness", "साँस फूलना")}
+                    </h3>
+                    {chart(demoMetric === 5 ? 0 : 5, 10, dashboardRows)}{" "}
+                  </>
+                ) : (
+                  <>
+                    <h3>{t("Quick access", "त्वरित पहुँच")}</h3>
+                    {[
+                      t("Breathing exercises", "श्वास व्यायाम"),
+                      t("Home rehabilitation", "घर पर पुनर्वास"),
+                      t("Weekly report", "साप्ताहिक रिपोर्ट"),
+                    ].map((x, i) => (
+                      <button
+                        className="link"
+                        key={x}
+                        onClick={() => {
+                          go(i === 2 ? 3 : 5);
+                          if (i === 1)
+                            setTimeout(
+                              () =>
+                                document
+                                  .getElementById("rehab")
+                                  ?.scrollIntoView(),
+                              50,
+                            );
+                        }}
+                      >
+                        {x}
+                        <ArrowRight />
+                      </button>
+                    ))}
+                  </>
+                )}
               </article>
             </div>
           </>
