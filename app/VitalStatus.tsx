@@ -89,11 +89,7 @@ export function VitalStatus({
           {t("Review", "समीक्षा करें")} · {flags.join(" · ")}
         </div>
       )}
-      {emergency ? (
-        <a href="tel:112">
-          {t("Call 112 in India now.", "भारत में अभी 112 पर कॉल करें।")}
-        </a>
-      ) : (
+      {!emergency && (
         <>
           {old && (
             <div>
@@ -122,8 +118,8 @@ export function VitalStatus({
           {(fresh || old || prompt) && (
             <small>
               {t(
-                "General adult screening only. Follow your prescribed COPD targets. For severe difficulty breathing or chest pain, call 112 in India.",
-                "यह सामान्य वयस्क जाँच है। डॉक्टर के COPD लक्ष्य मानें। साँस लेने में गंभीर कठिनाई या सीने में दर्द पर भारत में 112 पर कॉल करें।",
+                "General adult screening only. Follow your prescribed COPD targets. For severe difficulty breathing or chest pain, seek emergency help.",
+                "यह सामान्य वयस्क जाँच है। डॉक्टर के COPD लक्ष्य मानें। साँस लेने में गंभीर कठिनाई या सीने में दर्द पर तुरंत आपात सहायता लें।",
               )}
             </small>
           )}
@@ -218,8 +214,8 @@ export function HomeCare({
               : ""}
             {emergency
               ? t(
-                  "Seek emergency help now. Call 112 in India. Do not wait for home measures.",
-                  "अभी आपात सहायता लें। भारत में 112 पर कॉल करें। घरेलू उपायों की प्रतीक्षा न करें।",
+                  "Seek emergency help now. Do not wait for home measures.",
+                  "अभी आपात सहायता लें। घरेलू उपायों की प्रतीक्षा न करें।",
                 )
               : t(
                   "Contact your care team now. Follow your COPD action plan.",
@@ -230,8 +226,8 @@ export function HomeCare({
       )}
       <p>
         {t(
-          "For severe difficulty breathing or chest pain, call 112 in India immediately, regardless of the numbers.",
-          "साँस लेने में गंभीर कठिनाई या सीने में दर्द हो तो माप चाहे जो हों, भारत में तुरंत 112 पर कॉल करें।",
+          "For severe difficulty breathing or chest pain, seek emergency help immediately, regardless of the numbers.",
+          "साँस लेने में गंभीर कठिनाई या सीने में दर्द हो तो माप चाहे जो हों, तुरंत आपात सहायता लें।",
         )}
       </p>
       {checks.map(({ en, hi, min, max, unit, state, value, date }) => (

@@ -247,8 +247,8 @@ export function ReportGuidance({
           {urgent ? (
             <li className="warn">
               {t(
-                "If urgent symptoms are happening now, seek emergency help immediately. Call 112 in India.",
-                "अगर अभी गंभीर लक्षण हैं, तुरंत आपात सहायता लें। भारत में 112 पर कॉल करें।",
+                "If urgent symptoms are happening now, seek emergency help immediately.",
+                "अगर अभी गंभीर लक्षण हैं, तुरंत आपात सहायता लें।",
               )}
             </li>
           ) : worsening ? (

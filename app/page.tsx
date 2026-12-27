@@ -29,7 +29,6 @@ import {
   Droplets,
   ArrowRight,
   Zap,
-  Phone,
   Wind,
   Globe,
   ChevronDown,
@@ -1184,9 +1183,6 @@ export default function Manager() {
         </button>
         <div className="bottom">
           <button onClick={() => go(7)}>{profile.name || user.email}</button>
-          <a href="tel:112">
-            <Phone /> {t("Emergency", "आपातकाल")} 112
-          </a>
         </div>
       </aside>
       <header>
@@ -1314,20 +1310,11 @@ export default function Manager() {
                 launch
               )}
             </div>
-          ) : (
-            <a href="tel:112">
-              112 <Phone />
-            </a>
-          )}
+          ) : null}
         </div>
         {(form.urgent || today?.urgent) && (
           <div className="alert">
-            <a href="tel:112">
-              {t(
-                "Seek emergency help now. Call 112.",
-                "तुरंत आपात सहायता लें। 112 पर कॉल करें।",
-              )}
-            </a>
+            {t("Seek emergency help now.", "तुरंत आपात सहायता लें।")}
           </div>
         )}
         {!trial && (
@@ -1702,8 +1689,8 @@ export default function Manager() {
                     }
                   />
                   {t(
-                    "Severe breathlessness at rest, chest pain, confusion or coughing up blood? Call 112 now.",
-                    "आराम में गंभीर साँस की तकलीफ, सीने में दर्द, भ्रम या खाँसी में खून? तुरंत 112 पर कॉल करें।",
+                    "Severe breathlessness at rest, chest pain, confusion or coughing up blood? Seek emergency help now.",
+                    "आराम में गंभीर साँस की तकलीफ, सीने में दर्द, भ्रम या खाँसी में खून? तुरंत आपात सहायता लें।",
                   )}
                 </label>
               )}

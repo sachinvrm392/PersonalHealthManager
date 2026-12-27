@@ -6,7 +6,6 @@ import {
   ClipboardCheck,
   ChartSpline,
   FileHeart,
-  Phone,
 } from "lucide-react";
 import EmailAuth from "./EmailAuth";
 import "./welcome.css";
@@ -119,12 +118,6 @@ export default function Landing({ hi, language, t }) {
           </section>
         ))}
       </div>
-      <footer>
-        <a href="tel:112">
-          <Phone />
-          {t("Emergency help in India · 112", "भारत में आपात सहायता · 112")}
-        </a>
-      </footer>
     </div>
   );
 }

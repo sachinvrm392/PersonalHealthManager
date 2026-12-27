@@ -189,7 +189,6 @@ export function Program({ t }: { t: (a: string, b: string) => string }) {
           "If you are gasping or cannot speak because of breathlessness, seek emergency help now.",
           "यदि साँस की तकलीफ़ से बोल नहीं पा रहे हैं या हाँफ रहे हैं तो तुरंत आपात सहायता लें।",
         )}{" "}
-        <a href="tel:112">{t("India · 112", "भारत · 112")}</a>
       </div>
     </>
   );
