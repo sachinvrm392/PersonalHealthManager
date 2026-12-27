@@ -1683,21 +1683,6 @@ export default function Manager() {
                     ),
                   )}
               </div>
-              {step === 1 && (
-                <label className="warn">
-                  <input
-                    type="checkbox"
-                    checked={!!form.urgent}
-                    onChange={(e) =>
-                      edit({ ...form, urgent: e.target.checked })
-                    }
-                  />
-                  {t(
-                    "Severe breathlessness at rest, chest pain, confusion or coughing up blood? Seek emergency help now.",
-                    "आराम में गंभीर साँस की तकलीफ, सीने में दर्द, भ्रम या खाँसी में खून? तुरंत आपात सहायता लें।",
-                  )}
-                </label>
-              )}
               {step === 3 && (
                 <>
                   {guest && (
