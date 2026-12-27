@@ -85,6 +85,12 @@ export default function Landing({ hi, language, t }) {
               {t("Start your 15-day free trial", "15 दिन निःशुल्क शुरू करें")}
               <ArrowRight />
             </button>
+            <div>
+              <a href="/asthma-copd">
+                {t("About asthma & COPD", "अस्थमा और सीओपीडी के बारे में")}{" "}
+                <ArrowRight />
+              </a>
+            </div>
             <div className="returning">
               {t("Already have an account?", "पहले से खाता है?")}{" "}
               <button onClick={() => setSignup(false)}>

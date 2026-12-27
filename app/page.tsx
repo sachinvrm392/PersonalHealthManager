@@ -89,6 +89,7 @@ function demoReadings() {
 
 export default function Manager() {
   const [shareMeds, setShareMeds] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [demo, setDemo] = useState(false);
   const [demoDays, setDemoDays] = useState(20);
   const [demoMetric, setDemoMetric] = useState(0);
@@ -240,6 +241,7 @@ export default function Manager() {
   const historyDays = demo ? demoDays : range;
   const visible = dashboardRows.filter((r) => r.date >= day(historyDays - 1));
   function go(n) {
+    setNavOpen(false);
     setShareMeds(false);
     if (busy) return;
     notify("");
@@ -923,9 +925,16 @@ export default function Manager() {
   );
   return (
     <>
-      <aside>
+      <aside className={navOpen ? "expanded" : ""}>
         <div className="brand">
           <Brand />
+          <button
+            type="button"
+            aria-expanded={navOpen}
+            onClick={() => setNavOpen(!navOpen)}
+          >
+            {navOpen ? t("Close", "बंद करें") : t("Menu", "मेन्यू")} <ChevronDown />
+          </button>
         </div>
         {menu.map((m, i) => {
           const Icon = [
@@ -2045,6 +2054,11 @@ export default function Manager() {
         )}
         {screen === 5 && (
           <>
+            <a className="primary" href="/asthma-copd">
+              <BookOpen />
+              {t("About asthma & COPD", "अस्थमा और सीओपीडी के बारे में")}{" "}
+              <ArrowRight />
+            </a>
             <p>
               {t(
                 "Ask your clinician before starting an exercise programme.",
