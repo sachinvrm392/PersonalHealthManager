@@ -1,3 +1,4 @@
+import { saveOutput } from "./saveOutput";
 import { comparison, db } from "../../model";
 const jobs = [
   "Summarize the selected check-in, compare it to the prior entries, and list the most important changes and a question for the patient's doctor. If data is missing, say which information is missing.",
@@ -37,6 +38,12 @@ export async function POST(req: Request) {
       !/^\d{4}-\d{2}-\d{2}$/.test(reportDay) ||
       !Number.isFinite(Date.parse(reportDay)) ||
       new Date(reportDay).toISOString().slice(0, 10) !== reportDay
+    )
+      return fail(400);
+    if (
+      !Number.isInteger(payload.version) ||
+      typeof hi !== "boolean" ||
+      JSON.stringify(payload.forecast ?? null).length > 1000
     )
       return fail(400);
     if (payload.provider !== undefined) return fail(400);
@@ -122,8 +129,25 @@ export async function POST(req: Request) {
             .flatMap((o: any) => o.content || [])
             .find((c: any) => c.type === "output_text")?.text
         : null;
+    const saved = answer
+      ? await saveOutput(auth, payload.version, {
+          id: result.id,
+          kind,
+          hi,
+          date: reportDay,
+          created: new Date().toISOString(),
+          question: kind === 1 ? question : undefined,
+          answer,
+          model: result.model,
+          usage: result.usage,
+          readings: data,
+          forecast: kind === 0 || kind === 2 ? payload.forecast : null,
+        }).catch(() => null)
+      : null;
     return Response.json({
-      answer,
+      saved,
+      reason: answer && !saved ? "storage" : undefined,
+      answer: saved ? answer : null,
       id: result.id,
       usage: result.usage,
       model: result.model,

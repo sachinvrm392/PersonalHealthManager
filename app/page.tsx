@@ -198,8 +198,17 @@ export default function Manager() {
     try {
       const result = await db.rpc("write_profile", {
         payload: next,
-        expected: profile.version || 0,
+        expected: next.version || 0,
       });
+      if (result.error?.code === "P0001") {
+        notify(
+          t(
+            "Your account changed or the trial ended. Refresh before editing again.",
+            "खाता बदल गया है या परीक्षण समाप्त हुआ। पेज रीफ़्रेश करें।",
+          ),
+        );
+        return null;
+      }
       if (result.error) throw result.error;
       next = { ...next, version: result.data };
 
@@ -434,6 +443,8 @@ export default function Manager() {
           question: kind === 1 ? question : "",
           hi,
           upload,
+          version: current.version || 0,
+          forecast: kind === 0 || kind === 2 ? forecast : null,
           ...(kind === 0 ? { reportDate: date } : {}),
         }),
       });
@@ -443,6 +454,7 @@ export default function Manager() {
         useFallback(kind);
         return;
       }
+      if (result.saved) setProfile(result.saved.profile);
       if (result.id) {
         localStorage.setItem(
           "phm-cost:" + user.id + ":" + result.id,
@@ -456,17 +468,26 @@ export default function Manager() {
         count(ledger(user.id));
       }
 
-      if (!response.ok || !result.answer) {
+      if (result.reason === "storage")
+        return notify(
+          t(
+            "AI output could not be saved. Refresh and check History & reports before retrying.",
+            "AI उत्तर सहेजा नहीं गया। रीफ़्रेश करके इतिहास देखें।",
+          ),
+        );
+      if (result.saved?.concurrent)
+        return notify(
+          t(
+            "Your records changed. The response is saved in History & reports. Review the latest readings before generating again.",
+            "रिकॉर्ड बदल गए हैं। उत्तर इतिहास में सहेजा गया है।",
+          ),
+        );
+      if (!response.ok || !result.answer || !result.saved) {
         notify(requestError(response.status, result.reason));
         return;
       }
       setLimited(false);
       if (kind === 1 || kind === 3) respond(result.answer);
-      else
-        await persist({
-          ...current,
-          answers: { ...current.answers, [date + hi + kind]: result.answer },
-        });
     } catch {
       notify(
         t(
@@ -541,6 +562,27 @@ export default function Manager() {
             reports: [...existing, ...uploaded],
           },
           ...rows.filter((r) => r.date !== day()),
+        ],
+        reportHistory: [
+          {
+            id: crypto.randomUUID(),
+            kind: 4,
+            date: day(),
+            created: new Date().toISOString(),
+            hi,
+            forecast,
+            readings: [
+              { ...form, date: day(), reports: [...existing, ...uploaded] },
+            ],
+            answer: recordedSummary(
+              [
+                { ...form, date: day() },
+                ...rows.filter((r) => r.date !== day()),
+              ],
+              day(),
+            ),
+          },
+          ...(profile.reportHistory || []),
         ],
         answers: Object.fromEntries(
           Object.entries(profile.answers).filter(
@@ -722,8 +764,8 @@ export default function Manager() {
     items.reduce((n, c) => n + (c.usage?.total_tokens || 0), 0);
   const aiEnabled = profile.ai && trial > 0;
   const privacy = t(
-    "Allow OpenAI to process my check-in data and notes for summaries",
-    "सारांश के लिए OpenAI को जाँच और नोट भेजने की अनुमति",
+    "Allow OpenAI to process my check-in data and notes. Questions and AI answers are saved in my account.",
+    "OpenAI को जाँच और नोट भेजने की अनुमति। सवाल और AI उत्तर खाते में सहेजे जाएँगे।",
   );
   const toggle = (
     <button
@@ -1452,9 +1494,54 @@ export default function Manager() {
             </div>
           </>
         )}
+        {screen === 3 && profile.reportHistory?.length > 0 && (
+          <article>
+            <h2>
+              {t("Saved reports & AI answers", "सहेजी गई रिपोर्ट और AI उत्तर")}
+            </h2>
+            {profile.reportHistory.map((item) => (
+              <details key={item.id}>
+                <summary>
+                  {item.date} ·{" "}
+                  {
+                    [
+                      t("Daily AI summary", "दैनिक AI सारांश"),
+                      actions[1],
+                      actions[2],
+                      t("Report explanation", "रिपोर्ट विवरण"),
+                      t("Check-in", "दैनिक जाँच"),
+                    ][item.kind]
+                  }{" "}
+                  · {new Date(item.created).toLocaleString()}
+                </summary>
+                {item.question && <strong>{item.question}</strong>}
+                <p style={{ whiteSpace: "pre-wrap" }}>{item.answer}</p>
+                {item.forecast && (
+                  <p>
+                    {item.forecast.place} · {item.forecast.date} ·{" "}
+                    {item.forecast.low}–{item.forecast.high} °C
+                  </p>
+                )}
+                {item.readings?.map((row) => (
+                  <details key={row.date}>
+                    <summary>{row.date}</summary>
+                    {detail(row, false)}
+                  </details>
+                ))}
+                <ReportNotice t={t} />
+              </details>
+            ))}
+          </article>
+        )}
         {screen === 4 && (
           <div className="columns">
             <article>
+              <p>
+                {t(
+                  "Questions and AI answers are saved in History & reports.",
+                  "सवाल और AI उत्तर इतिहास में सहेजे जाते हैं।",
+                )}
+              </p>
               <button
                 disabled={busy}
                 aria-pressed={!uploadMode}
@@ -1596,13 +1683,6 @@ export default function Manager() {
                 )}
               </div>
               {uploadMode && (reply || profile.reviewed) && reportActions()}
-              {uploadMode && reply && (
-                <button
-                  onClick={() => persist({ ...profile, reviewed: reply })}
-                >
-                  {t("I reviewed this · Save", "समीक्षा की · सहेजें")}
-                </button>
-              )}
             </article>
           </div>
         )}
