@@ -10,7 +10,7 @@ A bilingual web app for people living with chronic obstructive pulmonary disease
 
 1. Open the demo link and sign in. New users can sign up with email and password and confirm their email.
 2. On **Dashboard**, review the fictional patient's latest vital signs and 10-day trend.
-3. Select **Explore 60-day history**. Switch between oxygen saturation, heart rate, breathlessness, and cough. The dashed line marks a simulated care-plan review on day 54.
+3. Select **Explore 30-day history**. Choose 7, 15, or 30 days. Switch between oxygen saturation, heart rate, breathlessness, and cough. The dashed line marks a simulated care-plan review on day 54.
 4. Compare the review day with the last three days. The fictional improvement illustrates how to read the charts. It does not demonstrate a treatment effect.
 5. Choose **View my records** or **View my dashboard** to leave the demo. The demo readings are stored separately in Supabase as rolling day offsets and never added to the patient's saved history.
 

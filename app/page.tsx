@@ -117,7 +117,7 @@ export default function Manager() {
   const [shareMeds, setShareMeds] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [demo, setDemo] = useState(false);
-  const [demoDays, setDemoDays] = useState(60);
+  const [demoDays, setDemoDays] = useState(30);
   const [offset, selectOffset] = useState(0);
   const [samples, setSamples] = useState<any[]>([]);
 
@@ -1289,11 +1289,12 @@ export default function Manager() {
                     {chart(demoMetric, 10, dashboardRows)}
                     <button
                       onClick={() => {
-                        setDemoDays(60);
+                        setDemoDays(30);
+                        selectOffset(0);
                         go(3);
                       }}
                     >
-                      {t("Explore 60-day history", "60 दिन का इतिहास देखें")}{" "}
+                      {t("Explore 30-day history", "30 दिन का इतिहास देखें")}{" "}
                       <ArrowRight />
                     </button>
                     <br />{" "}
@@ -1780,7 +1781,7 @@ export default function Manager() {
                   ))}
                 </div>
                 <div>
-                  {[7, 30, 60].map((n) => (
+                  {[7, 15, 30].map((n) => (
                     <button
                       key={n}
                       aria-pressed={historyDays === n}
