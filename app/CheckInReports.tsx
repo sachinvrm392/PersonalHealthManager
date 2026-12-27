@@ -23,7 +23,12 @@ const types = [
 ] as const;
 
 export const reportsBucket = () => db.storage.from("check-in-reports");
-export type CheckInReport = { id: string; category: number; name: string };
+export type CheckInReport = {
+  localFile?: File;
+  id: string;
+  category: number;
+  name: string;
+};
 export type PendingReport = CheckInReport & { file: File };
 
 export function ReportList({
@@ -40,7 +45,9 @@ export function ReportList({
   async function download(report: CheckInReport) {
     setError(false);
     try {
-      const { data, error } = await reportsBucket().download(report.id);
+      const { data, error } = report.localFile
+        ? { data: report.localFile, error: null }
+        : await reportsBucket().download(report.id);
       if (error || !data) throw error;
       const url = URL.createObjectURL(data);
       const link = document.createElement("a");

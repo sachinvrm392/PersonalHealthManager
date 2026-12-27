@@ -767,11 +767,16 @@ export default function Manager() {
     const uploaded: CheckInReport[] = [];
     let saved;
     const removeFiles = (ids: string[]) =>
-      ids.length
+      !guest && ids.length
         ? reportsBucket().remove(ids)
         : Promise.resolve({ error: null });
     try {
       for (const report of pendingReports) {
+        if (guest) {
+          const { file, ...metadata } = report;
+          uploaded.push({ ...metadata, localFile: file });
+          continue;
+        }
         const path = user.id + "/" + report.id;
         const { error } = await reportsBucket().upload(path, report.file, {
           contentType: report.file.type,
@@ -1688,15 +1693,15 @@ export default function Manager() {
                   {guest && (
                     <p>
                       {t(
-                        "Uploads are off. Try a sample in Ask AI → Understand my report.",
-                        "अपलोड बंद हैं। AI से पूछें में रिपोर्ट का नमूना देखें।",
+                        "Guest attachments stay in this tab until you refresh or exit. Use sample files only.",
+                        "अतिथि फ़ाइलें इसी टैब में रहेंगी। रीफ़्रेश करने या बाहर निकलने पर हट जाएँगी। केवल नमूना फ़ाइलें चुनें।",
                       )}
                     </p>
                   )}
                   <ReportPicker
                     t={t}
                     reports={[...(form.reports || []), ...pendingReports]}
-                    disabled={guest || busy || !trial}
+                    disabled={busy || !trial}
                     remaining={
                       8 - (form.reports?.length || 0) - pendingReports.length
                     }
