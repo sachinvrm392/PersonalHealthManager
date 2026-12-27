@@ -1,4 +1,11 @@
 "use client";
+import {
+  ReportPicker,
+  ReportList,
+  reportsBucket,
+  type CheckInReport,
+  type PendingReport,
+} from "./CheckInReports";
 import Landing from "./Landing";
 import { useEffect, useState } from "react";
 import {
@@ -35,6 +42,7 @@ import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
 
 export default function Manager() {
   const [checking, setChecking] = useState(true);
+  const [pendingReports, setPendingReports] = useState<PendingReport[]>([]);
   const [limited, setLimited] = useState(false);
   const [localReply, setLocalReply] = useState(false);
   const [profile, setProfile] = useState(null),
@@ -166,6 +174,7 @@ export default function Manager() {
     notify("");
     if (n === 1) {
       edit(today || {});
+      setPendingReports([]);
       setStep(0);
     }
     open(n);
@@ -391,7 +400,7 @@ export default function Manager() {
               .filter(
                 (r) => r.date >= day(kind === 2 ? 6 : 7) && r.date <= day(),
               )
-              .map(({ role, ...rest }) => rest);
+              .map(({ role, reports, ...rest }) => rest);
       const token = (await db.auth.getSession()).data.session?.access_token;
       if (!token) {
         location.reload();
@@ -462,28 +471,89 @@ export default function Manager() {
       setStep(step + 1);
       return;
     }
+
+    const existing: CheckInReport[] = form.reports || [];
+    const hasReadings =
+      fields.some(([key]) => form[key] && form[key] !== "Unsure") ||
+      form.urgent;
     if (
-      !fields.slice(0, 10).some(([k]) => form[k] && form[k] !== "Unsure") &&
-      !form.urgent
+      !hasReadings &&
+      !form.notes?.trim() &&
+      !existing.length &&
+      !pendingReports.length
     ) {
       notify(
-        t("Add a reading or symptom first.", "पहले कोई माप या लक्षण दर्ज करें।"),
+        t(
+          "Add a reading, symptom, note or report first.",
+          "पहले कोई माप, लक्षण, नोट या रिपोर्ट जोड़ें।",
+        ),
       );
       return;
     }
     loading(true);
-    const saved = await persist({
-      ...profile,
-      rows: [
-        { ...form, date: day(), role: profile.role },
-        ...rows.filter((r) => r.date !== day()),
-      ],
-      answers: {},
-    });
-    loading(false);
-    if (saved) {
+    const uploaded: CheckInReport[] = [];
+    let saved;
+    const removeFiles = (ids: string[]) =>
+      ids.length
+        ? reportsBucket().remove(ids)
+        : Promise.resolve({ error: null });
+    try {
+      for (const report of pendingReports) {
+        const path = user.id + "/" + report.id;
+        const { error } = await reportsBucket().upload(path, report.file, {
+          contentType: report.file.type,
+          upsert: false,
+        });
+        if (error) throw error;
+        uploaded.push({
+          id: path,
+          name: report.name,
+          category: report.category,
+        });
+      }
+      saved = await persist({
+        ...profile,
+        rows: [
+          {
+            ...form,
+            date: day(),
+            role: profile.role,
+            reports: [...existing, ...uploaded],
+          },
+          ...rows.filter((r) => r.date !== day()),
+        ],
+        answers: {},
+      });
+      if (!saved) {
+        await removeFiles(uploaded.map((report) => report.id));
+        return;
+      }
+      setPendingReports([]);
+      const removed = (today?.reports || []).filter(
+        (report) => !existing.some((current) => current.id === report.id),
+      );
+      const { error } = await removeFiles(removed.map((report) => report.id));
       go(2);
-      await analyze(0, saved);
+      if (error) {
+        notify(
+          t(
+            "Check-in saved. A removed file could not be deleted from storage.",
+            "जाँच सहेजी गई। हटाई गई एक फ़ाइल स्टोरेज से नहीं हट सकी।",
+          ),
+        );
+        return;
+      }
+      if (hasReadings || form.notes?.trim()) await analyze(0, saved);
+    } catch {
+      if (!saved) await removeFiles(uploaded.map((report) => report.id));
+      notify(
+        t(
+          "Could not finish saving the reports. Check your connection and try again.",
+          "रिपोर्ट सहेजी नहीं जा सकी। कनेक्शन जाँचें और फिर प्रयास करें।",
+        ),
+      );
+    } finally {
+      loading(false);
     }
   }
   function chart(index, length = 7) {
@@ -538,7 +608,7 @@ export default function Manager() {
       </ResponsiveContainer>
     );
   }
-  function detail(row) {
+  function detail(row, showReports = true) {
     return (
       <div className="details">
         {fields
@@ -554,6 +624,7 @@ export default function Manager() {
         <p>
           {translate(row.role)} {row.notes}
         </p>
+        {showReports && <ReportList t={t} reports={row.reports} />}
       </div>
     );
   }
@@ -938,7 +1009,36 @@ export default function Manager() {
               )}
               {step === 3 && (
                 <>
-                  {detail(form)}
+                  {detail(form, false)}
+                  <ReportPicker
+                    t={t}
+                    disabled={busy || !trial}
+                    remaining={
+                      8 - (form.reports?.length || 0) - pendingReports.length
+                    }
+                    onPick={(picked) =>
+                      setPendingReports((current) => [...current, ...picked])
+                    }
+                  />
+                  <ReportList
+                    t={t}
+                    reports={[...(form.reports || []), ...pendingReports]}
+                    remove={
+                      busy
+                        ? undefined
+                        : (id) => {
+                            edit({
+                              ...form,
+                              reports: (form.reports || []).filter(
+                                (report) => report.id !== id,
+                              ),
+                            });
+                            setPendingReports((current) =>
+                              current.filter((report) => report.id !== id),
+                            );
+                          }
+                    }
+                  />
                   <textarea
                     maxLength={500}
                     value={form.notes || ""}
@@ -1456,6 +1556,22 @@ export default function Manager() {
               <button
                 onClick={async () => {
                   if (confirm(t("Permanently delete account?", "खाता हटाएँ?"))) {
+                    const bucket = reportsBucket();
+                    // Supabase requires owned objects to be removed before deleting the account.
+                    while (true) {
+                      const { data: files, error: listError } =
+                        await bucket.list(user.id, { limit: 100 });
+                      if (listError) {
+                        if (listError.message.includes("Bucket not found"))
+                          break;
+                        return notify(failure);
+                      }
+                      if (!files.length) break;
+                      const { error: removeError } = await bucket.remove(
+                        files.map((file) => user.id + "/" + file.name),
+                      );
+                      if (removeError) return notify(failure);
+                    }
                     const { error } = await db.rpc("delete_profile");
                     if (error) return notify(failure);
                     await db.auth.signOut();
