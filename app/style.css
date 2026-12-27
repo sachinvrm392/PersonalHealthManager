@@ -585,3 +585,9 @@ header details {
 .careLine .high,.careLine .low {color:#92400e}
 .homeCare .careWarning {color:#991b1b;border-left:4px solid;padding-left:12px}
 .homeCare li {margin-bottom:8px;break-inside:avoid}
+
+.medicationList {border-top:1px solid #c7dfe3;margin-top:18px;padding-top:16px;line-height:1.5}
+.medicationList h3 {break-after:avoid}
+@media print {
+  .medicationList .report-controls {display:none!important}
+}

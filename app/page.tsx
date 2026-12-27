@@ -87,6 +87,7 @@ function demoReadings() {
 }
 
 export default function Manager() {
+  const [shareMeds, setShareMeds] = useState(false);
   const [demo, setDemo] = useState(false);
   const [demoDays, setDemoDays] = useState(20);
   const [demoMetric, setDemoMetric] = useState(0);
@@ -238,6 +239,7 @@ export default function Manager() {
   const historyDays = demo ? demoDays : range;
   const visible = dashboardRows.filter((r) => r.date >= day(historyDays - 1));
   function go(n) {
+    setShareMeds(false);
     if (busy) return;
     notify("");
     if (n !== 0 && n !== 3 && demo) {
@@ -456,6 +458,7 @@ export default function Manager() {
   async function analyze(kind, current = profile, date = day()) {
     if (busy || !current.ai || !trial) return;
     notify("");
+    setShareMeds(false);
     respond("");
     setLocalReply(false);
     loading(true);
@@ -846,6 +849,61 @@ export default function Manager() {
       <Globe /> {hi ? "English" : "हिंदी"}
     </button>
   );
+  function medicationList(exportable = false) {
+    const list = demo ? "" : profile.medications?.trim();
+    return (
+      <div className="medicationList">
+        <h3>{t("Medication review", "दवाओं की समीक्षा")}</h3>
+        {list ? (
+          <>
+            <div className={exportable && !shareMeds ? "report-controls" : ""}>
+              <small>
+                {t(
+                  "Patient-entered profile as of",
+                  "प्रोफ़ाइल में स्वयं दर्ज सूची दिनांक",
+                )}{" "}
+                {day()} · {t("Unverified", "असत्यापित")}
+              </small>
+              <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                {list}
+              </p>
+            </div>
+            {exportable && (
+              <label className="report-controls">
+                <input
+                  type="checkbox"
+                  checked={shareMeds}
+                  onChange={(e) => setShareMeds(e.target.checked)}
+                />
+                {t(
+                  "Include my medication list in the PDF and shared copy",
+                  "PDF और साझा प्रति में मेरी दवाओं की सूची जोड़ें",
+                )}
+              </label>
+            )}
+          </>
+        ) : (
+          <p>
+            {t(
+              "No medicines listed. Ask your clinician for a written medication plan.",
+              "दवाएँ दर्ज नहीं हैं। डॉक्टर से दवाओं की लिखित योजना लें।",
+            )}
+          </p>
+        )}
+        <p>
+          {t(
+            "This report is not a prescription. Check your current prescription with your doctor or pharmacist before making changes. Ask which inhaler is for daily use and which is for sudden symptoms.",
+            "यह रिपोर्ट दवा का पर्चा नहीं है। बदलाव से पहले डॉक्टर या फार्मासिस्ट से पर्चा जाँचें। पूछें कि कौन सा इनहेलर रोज़ के लिए और कौन सा अचानक लक्षणों के लिए है।",
+          )}
+        </p>
+        {!demo && (
+          <button className="report-controls" onClick={() => go(6)}>
+            {t("Update medications in Profile", "प्रोफ़ाइल में दवाएँ अपडेट करें")} →
+          </button>
+        )}
+      </div>
+    );
+  }
   const plan = (
     <article>
       <h3>
@@ -1124,6 +1182,7 @@ export default function Manager() {
                 )}
               </summary>
               <HomeCare snapshot={vital} t={t} />
+              {medicationList()}
             </details>
             <div className="columns">
               {demo ? (
@@ -1474,6 +1533,7 @@ export default function Manager() {
                   value={reportDate}
                   disabled={busy}
                   onChange={(event) => {
+                    setShareMeds(false);
                     setReportDate(event.target.value);
                     notify("");
                   }}
@@ -1579,6 +1639,7 @@ export default function Manager() {
                       }
                       canExercise={Boolean(profile.plan)}
                     />
+                    {medicationList(true)}
                     <ReportNotice t={t} />
                   </div>
                   {reportActions()}
@@ -1762,6 +1823,7 @@ export default function Manager() {
                           }
                           canExercise={Boolean(profile.plan)}
                         />
+                        {medicationList(true)}
                         <ReportNotice t={t} />
                       </div>
                       {reportActions()}
@@ -1826,6 +1888,7 @@ export default function Manager() {
                     />
                   </details>
                 ))}
+                {medicationList()}
                 <ReportNotice t={t} />
               </details>
             ))}
@@ -1976,6 +2039,7 @@ export default function Manager() {
                 {uploadMode && (reply || profile.reviewed) && (
                   <>
                     {!reply && <p>{profile.reviewed}</p>}
+                    {medicationList(true)}
                     <ReportNotice t={t} />
                   </>
                 )}
@@ -2108,6 +2172,12 @@ export default function Manager() {
               </label>
               <label>
                 {t("Medications", "दवाएँ")}
+                <small>
+                  {t(
+                    "Copy the medicine name, strength, dose, timing and duration exactly from your current prescription. Use one line per medicine.",
+                    "वर्तमान पर्चे से दवा का नाम, शक्ति, खुराक, समय और अवधि ज्यों की त्यों लिखें। हर दवा अलग पंक्ति में लिखें।",
+                  )}
+                </small>
                 <textarea
                   name="medications"
                   defaultValue={profile.medications}
