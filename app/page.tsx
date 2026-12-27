@@ -6,6 +6,7 @@ import {
   type CheckInReport,
   type PendingReport,
 } from "./CheckInReports";
+import GuideContent from "./asthma-copd/GuideContent";
 import Landing from "./Landing";
 import {
   ForecastPicker,
@@ -357,7 +358,7 @@ export default function Manager() {
     setShareMeds(false);
     if (busy) return;
     notify("");
-    if (n !== 0 && n !== 3 && demo) {
+    if (n !== 0 && n !== 3 && n !== 8 && demo) {
       switchView(false);
       if (!profile.name) return;
     }
@@ -1173,15 +1174,14 @@ export default function Manager() {
             </button>
           );
         })}
-        <a
-          className="guideLink"
-          href="/asthma-copd"
-          target="_blank"
-          rel="noreferrer"
+        <button
+          disabled={busy}
+          aria-current={screen === 8}
+          onClick={() => go(8)}
         >
           <BookOpen />
-          {t("Asthma & COPD", "अस्थमा और सीओपीडी")} ↗
-        </a>
+          {t("Asthma & COPD", "अस्थमा और सीओपीडी")}
+        </button>
         <div className="bottom">
           <button onClick={() => go(7)}>{profile.name || user.email}</button>
           <a href="tel:112">
@@ -1299,7 +1299,9 @@ export default function Manager() {
                 ? demo
                   ? t("Demo patient · Rajesh Sharma", "डेमो रोगी · राजेश शर्मा")
                   : t("Hello, ", "नमस्ते, ") + profile.name
-                : menu[screen] || "BreatheWell COPD"}
+                : screen === 8
+                  ? t("Asthma & COPD", "अस्थमा और सीओपीडी")
+                  : menu[screen] || "BreatheWell COPD"}
             </h1>
           </div>
           {screen === 0 ? (
@@ -2412,13 +2414,18 @@ export default function Manager() {
             </article>
           </div>
         )}
+        {screen === 8 && (
+          <div className="guide" style={{ maxWidth: 800, margin: "auto" }}>
+            <GuideContent t={t} />
+          </div>
+        )}
         {screen === 5 && (
           <>
-            <a className="primary" href="/asthma-copd">
+            <button className="primary" onClick={() => go(8)}>
               <BookOpen />
               {t("About asthma & COPD", "अस्थमा और सीओपीडी के बारे में")}{" "}
               <ArrowRight />
-            </a>
+            </button>
             <p>
               {t(
                 "Ask your clinician before starting an exercise programme.",
