@@ -467,7 +467,7 @@ export default function Manager() {
       return;
     }
     notify("");
-    if (step < 3) {
+    if (step < 4) {
       setStep(step + 1);
       return;
     }
@@ -637,8 +637,8 @@ export default function Manager() {
     </button>
   );
   const steps = hi
-    ? ["माप", "लक्षण", "गतिविधि", "समीक्षा"]
-    : ["Vital signs", "Symptoms", "Daily activity", "Review"];
+    ? ["माप", "लक्षण", "गतिविधि", "रिपोर्ट", "समीक्षा"]
+    : ["Vital signs", "Symptoms", "Daily activity", "Reports", "Review"];
   const sum = (items) =>
     items.reduce((n, c) => n + (c.usage?.total_tokens || 0), 0);
   const aiEnabled = profile.ai && trial > 0;
@@ -938,16 +938,34 @@ export default function Manager() {
           </>
         )}
         {screen === 1 && (
-          <div className="columns">
+          <div className={step === 3 ? undefined : "columns"}>
             <form onSubmit={submit}>
               <div className="steps">
                 {steps.map((s, i) => (
                   <button
                     type="button"
                     key={i}
-                    disabled={i > step}
+                    disabled={busy || (i > step && i !== 3 && step !== 3)}
                     aria-current={step === i}
-                    onClick={() => setStep(i)}
+                    onClick={(event) => {
+                      if (
+                        i > step &&
+                        !event.currentTarget.form?.reportValidity()
+                      )
+                        return;
+                      if (
+                        i > step &&
+                        step === 0 &&
+                        form.sys &&
+                        form.dia &&
+                        +form.sys <= +form.dia
+                      ) {
+                        notify(t("Check blood pressure values", "रक्तचाप जाँचें"));
+                        return;
+                      }
+                      notify("");
+                      setStep(i);
+                    }}
                   >
                     {i + 1}. {s}
                   </button>
@@ -1009,9 +1027,9 @@ export default function Manager() {
               )}
               {step === 3 && (
                 <>
-                  {detail(form, false)}
                   <ReportPicker
                     t={t}
+                    reports={[...(form.reports || []), ...pendingReports]}
                     disabled={busy || !trial}
                     remaining={
                       8 - (form.reports?.length || 0) - pendingReports.length
@@ -1039,6 +1057,18 @@ export default function Manager() {
                           }
                     }
                   />
+                </>
+              )}
+              {step === 4 && (
+                <>
+                  {detail(form, false)}
+                  <ReportList
+                    t={t}
+                    reports={[...(form.reports || []), ...pendingReports]}
+                  />
+                  <button type="button" onClick={() => setStep(3)}>
+                    {t("Edit reports", "रिपोर्ट बदलें")}
+                  </button>
                   <textarea
                     maxLength={500}
                     value={form.notes || ""}
@@ -1060,8 +1090,10 @@ export default function Manager() {
                   {t("Back", "पीछे")}
                 </button>
                 <button disabled={busy || !trial} className="primary">
-                  {step < 3
-                    ? t("Next", "आगे")
+                  {step < 4
+                    ? step === 3
+                      ? t("Continue to review", "समीक्षा पर जाएँ")
+                      : t("Next", "आगे")
                     : aiEnabled
                       ? t("Save & analyze", "सहेजें और विश्लेषण करें")
                       : t("Save", "सहेजें")}{" "}
@@ -1070,8 +1102,8 @@ export default function Manager() {
               </div>
             </form>
             <div>
-              {plan}
-              <article>
+              {step !== 3 && plan}
+              <article hidden={step === 3}>
                 <h3>{t("Previous check-in", "पिछली जाँच")}</h3>
                 {rows[0] && detail(rows[0])}
               </article>

@@ -2,14 +2,24 @@ import { useState } from "react";
 import { db } from "./model";
 
 const types = [
-  ["CBC", "CBC"],
-  ["LFT", "LFT"],
-  ["KFT", "KFT"],
+  ["Complete blood count (CBC)", "कम्प्लीट ब्लड काउंट (CBC)"],
+  ["Liver function test (LFT)", "लिवर फंक्शन टेस्ट (LFT)"],
+  ["Kidney function test (KFT)", "किडनी फंक्शन टेस्ट (KFT)"],
   ["Blood sugar (glucose or HbA1c)", "ब्लड शुगर (ग्लूकोज़ या HbA1c)"],
   ["Other pathology", "अन्य पैथोलॉजी"],
-  ["PFT report or image", "PFT रिपोर्ट या तस्वीर"],
+  ["Spirometry / lung function (PFT)", "स्पाइरोमेट्री / फेफड़ों की जाँच (PFT)"],
   ["Chest X-ray", "छाती का एक्स-रे"],
   ["HRCT report or image", "HRCT रिपोर्ट या तस्वीर"],
+  ["Arterial blood gas (ABG)", "आर्टेरियल ब्लड गैस (ABG)"],
+  ["Alpha-1 antitrypsin (AAT)", "अल्फा-1 एंटीट्रिप्सिन (AAT)"],
+  ["Sputum test or culture", "बलगम की जाँच या कल्चर"],
+  ["Chest CT", "छाती का CT"],
+  ["Oxygen assessment or overnight oximetry", "ऑक्सीजन आकलन या रात की ऑक्सीमेट्री"],
+  ["Six-minute walk test", "छह मिनट की पैदल चाल जाँच"],
+  ["ECG (electrocardiogram)", "ECG (इलेक्ट्रोकार्डियोग्राम)"],
+  ["Echocardiogram (heart ultrasound)", "इकोकार्डियोग्राम (दिल का अल्ट्रासाउंड)"],
+  ["Sleep study", "नींद की जाँच"],
+  ["Other report", "अन्य रिपोर्ट"],
 ] as const;
 
 export const reportsBucket = () => db.storage.from("check-in-reports");
@@ -76,92 +86,125 @@ export function ReportList({
   );
 }
 
+const groups = [
+  ["Lung function and oxygen", "फेफड़ों की कार्यक्षमता और ऑक्सीजन", [5, 8, 12, 13]],
+  ["Chest imaging", "छाती की इमेजिंग", [6, 7, 11]],
+  ["Laboratory and pathology", "लैब और पैथोलॉजी", [0, 1, 2, 3, 9, 10, 4]],
+  [
+    "Heart, sleep and other reports",
+    "दिल, नींद और अन्य रिपोर्ट",
+    [14, 15, 16, 17],
+  ],
+] as const;
+
 export function ReportPicker({
   t,
   onPick,
   remaining,
+  reports,
   disabled,
 }: {
   t: (en: string, hi: string) => string;
   onPick: (reports: PendingReport[]) => void;
   remaining: number;
+  reports: CheckInReport[];
   disabled: boolean;
 }) {
-  const [category, setCategory] = useState(0);
   const [error, setError] = useState("");
+  function pick(event: React.ChangeEvent<HTMLInputElement>, category: number) {
+    const files = Array.from(event.currentTarget.files || []);
+    event.currentTarget.value = "";
+    setError("");
+    if (files.length > remaining) {
+      setError(
+        t(
+          "A check-in can hold up to 8 files. Choose fewer files or remove one first.",
+          "एक जाँच में 8 फ़ाइलें तक जोड़ सकते हैं। कम फ़ाइलें चुनें या कोई फ़ाइल हटाएँ।",
+        ),
+      );
+      return;
+    }
+    if (
+      files.some(
+        (file) =>
+          !["application/pdf", "image/jpeg", "image/png"].includes(file.type) ||
+          file.size === 0 ||
+          file.size > 10 * 1024 * 1024,
+      )
+    ) {
+      setError(
+        t(
+          "Choose a PDF, JPEG or PNG up to 10 MB per file.",
+          "हर फ़ाइल PDF, JPEG या PNG हो और 10 MB तक हो।",
+        ),
+      );
+      return;
+    }
+    onPick(
+      files.map((file) => ({
+        id: crypto.randomUUID(),
+        category,
+        name: file.name,
+        file,
+      })),
+    );
+  }
+
   return (
-    <fieldset disabled={disabled || remaining === 0}>
-      <legend>
-        {t("Medical reports (optional)", "मेडिकल रिपोर्ट (वैकल्पिक)")}
-      </legend>
+    <div className="report-picker">
+      <p>
+        {t(
+          "Add reports you already have. You can skip this step.",
+          "आपके पास जो रिपोर्ट हैं, उन्हें जोड़ें। यह चरण छोड़ भी सकते हैं।",
+        )}
+      </p>
       <small>
         {t(
-          "PDF, JPEG or PNG up to 10 MB each. Up to 8 files per check-in. Reports are saved to your account.",
-          "PDF, JPEG या PNG, हर फ़ाइल 10 MB तक। हर जाँच में 8 फ़ाइलें तक। रिपोर्ट आपके खाते में सहेजी जाती हैं।",
-        )}
+          "PDF, JPEG or PNG · 10 MB per file",
+          "PDF, JPEG या PNG · हर फ़ाइल 10 MB तक",
+        )}{" "}
+        · {8 - remaining}/8 {t("selected", "चुनी गईं")}
       </small>
-      <label>
-        {t("Report type", "रिपोर्ट का प्रकार")}
-        <select
-          value={category}
-          onChange={(event) => setCategory(Number(event.target.value))}
-        >
-          {types.map(([en, hi], index) => (
-            <option value={index} key={en}>
-              {t(en, hi)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        {t("Add report files", "रिपोर्ट फ़ाइलें जोड़ें")}
-        <input
-          type="file"
-          multiple
-          accept=".pdf,.jpg,.jpeg,.png"
-          onChange={(event) => {
-            const files = Array.from(event.currentTarget.files || []);
-            event.currentTarget.value = "";
-            setError("");
-            if (files.length > remaining) {
-              setError(
-                t(
-                  "Choose fewer files. A check-in can hold up to 8.",
-                  "कम फ़ाइलें चुनें। एक जाँच में 8 फ़ाइलें तक जोड़ सकते हैं।",
-                ),
+      {error && (
+        <p role="alert" className="notice">
+          {error}
+        </p>
+      )}
+      {groups.map(([en, hi, categories]) => (
+        <section key={en} className="report-group">
+          <h3>{t(en, hi)}</h3>
+          <div className="report-grid">
+            {categories.map((category) => {
+              const name = t(types[category][0], types[category][1]);
+              const selected = reports.filter(
+                (report) => report.category === category,
+              ).length;
+              return (
+                <div className="report-card" key={category}>
+                  <h4>{name}</h4>
+                  {selected > 0 && (
+                    <small role="status">
+                      {selected} {t("attached", "संलग्न")}
+                    </small>
+                  )}
+                  <label className="report-upload">
+                    {t("Choose files", "फ़ाइलें चुनें")}
+                    <input
+                      className="sr-only"
+                      aria-label={t("Upload", "अपलोड करें") + " " + name}
+                      type="file"
+                      multiple
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      disabled={disabled || remaining <= 0}
+                      onChange={(event) => pick(event, category)}
+                    />
+                  </label>
+                </div>
               );
-              return;
-            }
-            if (
-              files.some(
-                (file) =>
-                  !["application/pdf", "image/jpeg", "image/png"].includes(
-                    file.type,
-                  ) ||
-                  !file.size ||
-                  file.size > 10 * 1024 * 1024,
-              )
-            ) {
-              setError(
-                t(
-                  "Choose a PDF, JPEG or PNG between 1 byte and 10 MB.",
-                  "1 बाइट से 10 MB तक की PDF, JPEG या PNG चुनें।",
-                ),
-              );
-              return;
-            }
-            onPick(
-              files.map((file) => ({
-                id: crypto.randomUUID(),
-                category,
-                name: file.name,
-                file,
-              })),
-            );
-          }}
-        />
-      </label>
-      {error && <p role="alert">{error}</p>}
-    </fieldset>
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
   );
 }
