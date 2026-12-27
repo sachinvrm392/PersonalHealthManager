@@ -37,7 +37,6 @@ export default function Manager() {
   const [checking, setChecking] = useState(true);
   const [limited, setLimited] = useState(false);
   const [localReply, setLocalReply] = useState(false);
-  const [example, setExample] = useState(false);
   const [profile, setProfile] = useState(null),
     [user, setUser] = useState(null),
     [screen, open] = useState(0),
@@ -362,46 +361,15 @@ export default function Manager() {
       );
   }
 
-  function topicFor(kind) {
-    if (kind === 0) return 0;
-    if (kind === 2) return 4;
-    if (kind !== 1) return null;
-    const q = question
-      .trim()
-      .toLowerCase()
-      .replace(/[?？]+$/, "")
-      .trim();
-    if (["what is copd", "copd क्या है", "copd"].includes(q)) return 1;
-    if (
-      [
-        "what does spo₂ mean",
-        "what does spo2 mean",
-        "ऑक्सीजन स्तर क्या है",
-        "spo2",
-        "spo₂",
-      ].includes(q)
-    )
-      return 2;
-    if (["what should i ask my doctor", "डॉक्टर से क्या पूछूँ"].includes(q)) return 3;
-    if (include && ["what changed this week", "इस सप्ताह क्या बदला"].includes(q))
-      return 4;
-    return null;
-  }
-  async function analyze(kind, current = profile, sample = false) {
-    if (busy || (!sample && !current.ai) || !trial) return;
+  async function analyze(kind, current = profile) {
+    if (busy || !current.ai || !trial) return;
     notify("");
     respond("");
     setLocalReply(false);
-    const topic = topicFor(kind);
-    let fallback = limited && !sample;
-    if (fallback && topic === null) {
-      useFallback(kind);
-      return;
-    }
     loading(true);
     try {
       let upload;
-      if (!sample && kind === 3) {
+      if (kind === 3) {
         if (
           !permission ||
           !file ||
@@ -417,7 +385,7 @@ export default function Manager() {
         });
       }
       const data =
-        fallback || sample || kind === 3 || (kind === 1 && !include)
+        kind === 3 || (kind === 1 && !include)
           ? []
           : current.rows
               .filter(
@@ -429,38 +397,24 @@ export default function Manager() {
         location.reload();
         return;
       }
-      const send = (useGemini: boolean) =>
-        fetch("/api/ai", {
-          method: "POST",
-          headers: {
-            Authorization: "Bearer " + token,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(
-            useGemini
-              ? { provider: "gemini", kind, hi, topic }
-              : sample
-                ? { provider: "gemini-demo", kind, hi }
-                : {
-                    kind,
-                    data,
-                    question: kind === 1 ? question : "",
-                    hi,
-                    upload,
-                  },
-          ),
-        });
-      let response = await send(fallback);
-      let result = await response.json().catch(() => ({}));
-      if (!sample && !fallback && result.reason === "quota") {
-        setLimited(true);
-        if (topic === null) {
-          useFallback(kind);
-          return;
-        }
-        fallback = true;
-        response = await send(true);
-        result = await response.json().catch(() => ({}));
+      const response = await fetch("/api/ai", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          kind,
+          data,
+          question: kind === 1 ? question : "",
+          hi,
+          upload,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (result.reason === "quota") {
+        useFallback(kind);
+        return;
       }
       if (result.id) {
         localStorage.setItem(
@@ -476,45 +430,11 @@ export default function Manager() {
       }
 
       if (!response.ok || !result.answer) {
-        if (fallback && response.status !== 401) {
-          notify(
-            t(
-              "Gemini unavailable. Showing local results.",
-              "Gemini उपलब्ध नहीं। स्थानीय परिणाम देखें।",
-            ),
-          );
-          useFallback(kind);
-          return;
-        }
-        notify(
-          sample && response.status !== 429 && response.status !== 401
-            ? t(
-                "Gemini could not complete the demo. Check the Gemini key and model access.",
-                "Gemini डेमो उपलब्ध नहीं है। कुंजी और मॉडल जाँचें।",
-              )
-            : requestError(response.status, result.reason),
-        );
+        notify(requestError(response.status, result.reason));
         return;
       }
-      if (fallback) {
-        const local =
-          topic === 0
-            ? recordedSummary(current.rows)
-            : topic === 4
-              ? weeklySummary(current.rows)
-              : "";
-        const text = result.answer.replaceAll("[[DATA]]", "").trim();
-        result.answer = local
-          ? t("Calculated on this device", "स्थानीय गणना") +
-            "\n" +
-            local +
-            "\n\n" +
-            t("Gemini · Suggested questions", "Gemini · सुझाए गए सवाल") +
-            "\n" +
-            text
-          : "Gemini · " + text;
-      } else if (!sample) setLimited(false);
-      if (sample || kind === 1 || kind === 3) respond(result.answer);
+      setLimited(false);
+      if (kind === 1 || kind === 3) respond(result.answer);
       else
         await persist({
           ...current,
@@ -833,29 +753,16 @@ export default function Manager() {
             )}
           </article>
         )}
-        {limited &&
-          [2, 3, 4].includes(screen) &&
-          !(screen === 4 && example) && (
-            <div className="row" role="status">
-              <small>
-                {t(
-                  "Gemini fallback · Only preset topics go to Gemini. Personal summaries use local calculations.",
-                  "Gemini को केवल तय विषय भेजे जाते हैं। व्यक्तिगत आँकड़ों की गणना स्थानीय है।",
-                )}
-              </small>
-              <button
-                disabled={busy}
-                onClick={() => {
-                  setLimited(false);
-                  notify("");
-                  respond("");
-                  setLocalReply(false);
-                }}
-              >
-                {t("Re-enable OpenAI", "OpenAI फिर चालू करें")}
-              </button>
-            </div>
-          )}
+        {limited && [2, 3, 4].includes(screen) && (
+          <div className="row" role="status">
+            <small>
+              {t(
+                "OpenAI credits were unavailable on the last request. The next request will try OpenAI again.",
+                "पिछले अनुरोध पर OpenAI क्रेडिट उपलब्ध नहीं थे। अगले अनुरोध पर OpenAI फिर आज़माया जाएगा।",
+              )}
+            </small>
+          </div>
+        )}
         {(message || busy) && (
           <div className="notice" role="status">
             {busy ? t("Processing…", "प्रक्रिया जारी…") : message}
@@ -1237,23 +1144,19 @@ export default function Manager() {
             <article>
               <button
                 disabled={busy}
-                aria-pressed={!uploadMode && !example}
+                aria-pressed={!uploadMode}
                 onClick={() => {
-                  setExample(false);
                   notify("");
                   mode(false);
                   respond("");
                 }}
               >
-                {limited
-                  ? t("Gemini · Quick answers", "Gemini · त्वरित उत्तर")
-                  : menu[4]}
+                {menu[4]}
               </button>
               <button
                 disabled={busy}
-                aria-pressed={uploadMode && !example}
+                aria-pressed={uploadMode}
                 onClick={() => {
-                  setExample(false);
                   notify("");
                   mode(true);
                   respond("");
@@ -1261,47 +1164,7 @@ export default function Manager() {
               >
                 {t("Understand my report", "रिपोर्ट समझें")}
               </button>
-              <button
-                disabled={busy}
-                aria-pressed={example}
-                onClick={() => {
-                  setExample(true);
-                  mode(false);
-                  respond("");
-                  notify("");
-                }}
-              >
-                {t("Gemini demo", "Gemini डेमो")}
-              </button>
-              {example ? (
-                <>
-                  <h3>Gemini 3.1 Flash-Lite</h3>
-                  <p>
-                    {t(
-                      "Fictional examples only. Choose a preset to send to Gemini. Your records, messages and files stay out of the request.",
-                      "केवल काल्पनिक उदाहरण। Gemini को भेजने के लिए एक उदाहरण चुनें। आपके रिकॉर्ड, संदेश और फ़ाइलें नहीं भेजी जाएँगी।",
-                    )}
-                  </p>
-                  {[
-                    t(
-                      "Compare two sample check-ins",
-                      "दो काल्पनिक जाँचों की तुलना",
-                    ),
-                    t("What is COPD?", "COPD क्या है?"),
-                    t("Summarize a sample week", "काल्पनिक सप्ताह का सारांश"),
-                    t("Explain a sample report", "काल्पनिक रिपोर्ट समझें"),
-                  ].map((label, i) => (
-                    <button
-                      className="link"
-                      disabled={busy || !trial}
-                      key={i}
-                      onClick={() => analyze(i, profile, true)}
-                    >
-                      {label} <ArrowRight />
-                    </button>
-                  ))}
-                </>
-              ) : uploadMode ? (
+              {uploadMode ? (
                 <>
                   <p>
                     {t(
@@ -1361,7 +1224,7 @@ export default function Manager() {
                     maxLength={400}
                     value={question}
                     onChange={(e) => ask(e.target.value)}
-                    placeholder={t("Ask a COPD question", "COPD का सवाल पूछें")}
+                    placeholder={t("Ask a question", "सवाल पूछें")}
                   />
                   <label>
                     <input
@@ -1383,7 +1246,7 @@ export default function Manager() {
                   </button>
                 </>
               )}
-              {!example && !aiEnabled && (
+              {!aiEnabled && (
                 <p>
                   {t(
                     "Check AI consent and trial in Profile.",
@@ -1395,11 +1258,9 @@ export default function Manager() {
             <article className="accent">
               <h3>
                 <Sparkles />
-                {example
-                  ? t("Gemini · Fictional demo", "Gemini · काल्पनिक डेमो")
-                  : localReply && !uploadMode
-                    ? t("Built-in answer · No AI", "स्थानीय उत्तर · बिना AI")
-                    : t("AI response", "AI उत्तर")}
+                {localReply && !uploadMode
+                  ? t("Built-in answer · No AI", "स्थानीय उत्तर · बिना AI")
+                  : t("AI response", "AI उत्तर")}
               </h3>
               <p>
                 {reply ||
@@ -1415,7 +1276,7 @@ export default function Manager() {
                   {t("I reviewed this · Save", "समीक्षा की · सहेजें")}
                 </button>
               )}
-              {!example && <p>{profile.reviewed}</p>}
+              <p>{profile.reviewed}</p>
             </article>
           </div>
         )}
