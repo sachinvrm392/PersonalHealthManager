@@ -116,6 +116,7 @@ function demoReadings() {
 export default function Manager() {
   const [shareMeds, setShareMeds] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [guest, setGuest] = useState(false);
   const [demo, setDemo] = useState(false);
   const [fillGaps, setFillGaps] = useState(true);
   const [demoDays, setDemoDays] = useState(30);
@@ -180,6 +181,24 @@ export default function Manager() {
   useEffect(() => {
     let active = true;
     language(localStorage.phmHindi === "true");
+    if (new URLSearchParams(location.search).get("guest") === "1") {
+      setGuest(true);
+      setUser({ id: "guest", email: "Guest · Fictional patient" });
+      setProfile({
+        name: "Rajesh Sharma",
+        role: "Patient",
+        age: 62,
+        ai: true,
+        consent: true,
+        done: {},
+        answers: {},
+        rows: demoReadings(),
+        reportHistory: [],
+      });
+      period(30);
+      setChecking(false);
+      return;
+    }
     async function start() {
       const account = db && (await db.auth.getUser()).data.user;
       if (!account || !active) return;
@@ -236,6 +255,7 @@ export default function Manager() {
     };
   }, []);
   useEffect(() => {
+    if (guest) return;
     const sync = (event: StorageEvent) => {
       if (event.key?.endsWith("-auth-token")) {
         const next = JSON.parse(event.newValue || "null")?.user?.id;
@@ -245,7 +265,7 @@ export default function Manager() {
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, [user]);
+  }, [user, guest]);
   useEffect(() => {
     document.documentElement.lang = hi ? "hi" : "en";
   }, [hi]);
@@ -352,6 +372,10 @@ export default function Manager() {
     window.scrollTo(0, 0);
   }
   async function persist(next) {
+    if (guest) {
+      setProfile(next);
+      return next;
+    }
     try {
       const result = await db.rpc("write_profile", {
         payload: next,
@@ -531,7 +555,9 @@ export default function Manager() {
             "स्थानीय तुलना के लिए हाल के रिकॉर्ड शामिल करें और फिर से भेजें।",
           );
     return t(
-      "Custom answers require OpenAI credits. Choose a suggested question for a built-in answer.",
+      guest
+        ? "Select a suggested question to try a sample response."
+        : "Custom answers require OpenAI credits. Choose a suggested question for a built-in answer.",
       "अपने प्रश्न के लिए OpenAI क्रेडिट चाहिए। उपलब्ध उत्तर के लिए सुझाया गया सवाल चुनें।",
     );
   }
@@ -558,6 +584,44 @@ export default function Manager() {
     setLocalReply(false);
     loading(true);
     try {
+      if (guest) {
+        const result =
+          t("Guest demo · Local example", "अतिथि डेमो · स्थानीय उदाहरण") +
+          "\n" +
+          (kind === 0
+            ? recordedSummary(current.rows, date)
+            : kind === 2
+              ? weeklySummary(
+                  current.rows.filter(
+                    (r) => r.date >= day(6) && r.date <= day(),
+                  ),
+                )
+              : kind === 3
+                ? t(
+                    "Sample spirometry · FEV₁ 1.8 L measures the volume exhaled in the first second. Ask your clinician how it compares with prior results.",
+                    "उदाहरण · FEV₁ 1.8 लीटर। यह पहले सेकंड में निकली हवा की मात्रा है।",
+                  )
+                : offlineQuestion());
+        const entry = {
+          id: crypto.randomUUID(),
+          date,
+          created: new Date().toISOString(),
+          kind,
+          question: kind === 1 ? question : undefined,
+          answer: result,
+          readings: [],
+        };
+        await persist({
+          ...current,
+          answers: { ...current.answers, [date + hi + kind]: result },
+          reportHistory: [entry, ...current.reportHistory],
+        });
+        if (kind === 1 || kind === 3) {
+          respond(result);
+          setLocalReply(true);
+        }
+        return;
+      }
       let upload;
       if (kind === 3) {
         if (
@@ -986,10 +1050,12 @@ export default function Manager() {
   const sum = (items) =>
     items.reduce((n, c) => n + (c.usage?.total_tokens || 0), 0);
   const aiEnabled = profile.ai && trial > 0;
-  const privacy = t(
-    "Allow OpenAI to process my check-in data and notes. Questions and AI answers are saved in my account.",
-    "OpenAI को जाँच और नोट भेजने की अनुमति। सवाल और AI उत्तर खाते में सहेजे जाएँगे।",
-  );
+  const privacy = guest
+    ? t("Use local demo summaries", "स्थानीय डेमो सारांश इस्तेमाल करें")
+    : t(
+        "Allow OpenAI to process my check-in data and notes. Questions and AI answers are saved in my account.",
+        "OpenAI को जाँच और नोट भेजने की अनुमति। सवाल और AI उत्तर खाते में सहेजे जाएँगे।",
+      );
   const toggle = (
     <button
       onClick={() => {
@@ -1193,13 +1259,38 @@ export default function Manager() {
         <button
           disabled={busy}
           onClick={async () => {
+            if (guest) {
+              location.replace("/");
+              return;
+            }
             await db.auth.signOut({ scope: "local" });
           }}
         >
-          {t("Sign out", "बाहर निकलें")}
+          {guest ? t("Exit guest", "डेमो बंद करें") : t("Sign out", "बाहर निकलें")}
         </button>
       </header>
       <main>
+        {guest && (
+          <article className="demoBanner row">
+            <div>
+              <strong>
+                {t(
+                  "Judge preview · Fictional data only",
+                  "अतिथि डेमो · काल्पनिक डेटा",
+                )}
+              </strong>
+              <div>
+                {t(
+                  "60 days of sample readings. AI is simulated. Edits reset on refresh. Do not enter personal data.",
+                  "60 दिन के नमूने। AI का अनुकरण। रीफ़्रेश पर बदलाव हटेंगे। निजी डेटा न डालें।",
+                )}
+              </div>
+            </div>
+            <button onClick={() => location.reload()}>
+              {t("Reset demo", "डेमो रीसेट करें")}
+            </button>
+          </article>
+        )}
         <div className="row">
           <div>
             <small>{day()}</small>
@@ -1616,10 +1707,18 @@ export default function Manager() {
               )}
               {step === 3 && (
                 <>
+                  {guest && (
+                    <p>
+                      {t(
+                        "Uploads are off. Try a sample in Ask AI → Understand my report.",
+                        "अपलोड बंद हैं। AI से पूछें में रिपोर्ट का नमूना देखें।",
+                      )}
+                    </p>
+                  )}
                   <ReportPicker
                     t={t}
                     reports={[...(form.reports || []), ...pendingReports]}
-                    disabled={busy || !trial}
+                    disabled={guest || busy || !trial}
                     remaining={
                       8 - (form.reports?.length || 0) - pendingReports.length
                     }
@@ -1826,6 +1925,14 @@ export default function Manager() {
                       canExercise={Boolean(profile.plan)}
                     />
                     {medicationList(true)}
+                    {guest && (
+                      <strong>
+                        {t(
+                          "Fictional guest report · Simulated AI",
+                          "काल्पनिक अतिथि रिपोर्ट · डेमो AI",
+                        )}
+                      </strong>
+                    )}
                     <ReportNotice t={t} />
                   </div>
                   {reportActions()}
@@ -1844,7 +1951,9 @@ export default function Manager() {
                       "Rajesh Sharma · Fictional readings",
                       "राजेश शर्मा · काल्पनिक रिकॉर्ड",
                     )
-                  : t("My health records", "मेरे स्वास्थ्य रिकॉर्ड")}
+                  : guest
+                    ? t("Fictional guest records", "काल्पनिक रिकॉर्ड")
+                    : t("My health records", "मेरे स्वास्थ्य रिकॉर्ड")}
               </strong>
               {demo && (
                 <button onClick={() => switchView(false)}>
@@ -2042,6 +2151,14 @@ export default function Manager() {
                           canExercise={Boolean(profile.plan)}
                         />
                         {medicationList(true)}
+                        {guest && (
+                          <strong>
+                            {t(
+                              "Fictional guest report · Simulated AI",
+                              "काल्पनिक अतिथि रिपोर्ट · डेमो AI",
+                            )}
+                          </strong>
+                        )}
                         <ReportNotice t={t} />
                       </div>
                       {reportActions()}
@@ -2108,6 +2225,14 @@ export default function Manager() {
                   </details>
                 ))}
                 {medicationList()}
+                {guest && (
+                  <strong>
+                    {t(
+                      "Fictional guest report · Simulated AI",
+                      "काल्पनिक अतिथि रिपोर्ट · डेमो AI",
+                    )}
+                  </strong>
+                )}
                 <ReportNotice t={t} />
               </details>
             ))}
@@ -2144,7 +2269,19 @@ export default function Manager() {
               >
                 {t("Understand my report", "रिपोर्ट समझें")}
               </button>
-              {uploadMode ? (
+              {guest && uploadMode ? (
+                <>
+                  <p>
+                    {t(
+                      "Fictional spirometry report · FEV₁ 1.8 L",
+                      "काल्पनिक रिपोर्ट · FEV₁ 1.8 लीटर",
+                    )}
+                  </p>
+                  <button className="primary" onClick={() => analyze(3)}>
+                    {t("Explain sample report", "नमूना रिपोर्ट समझाएँ")}
+                  </button>
+                </>
+              ) : uploadMode ? (
                 <>
                   <p>
                     {t(
@@ -2259,6 +2396,14 @@ export default function Manager() {
                   <>
                     {!reply && <p>{profile.reviewed}</p>}
                     {medicationList(true)}
+                    {guest && (
+                      <strong>
+                        {t(
+                          "Fictional guest report · Simulated AI",
+                          "काल्पनिक अतिथि रिपोर्ट · डेमो AI",
+                        )}
+                      </strong>
+                    )}
                     <ReportNotice t={t} />
                   </>
                 )}
@@ -2442,42 +2587,48 @@ export default function Manager() {
               <button className="link" onClick={() => go(7)}>
                 {t("Account", "खाता")}
               </button>
-              <button
-                onClick={async () => {
-                  await db.auth.signOut();
-                  location.reload();
-                }}
-              >
-                {t("Sign out", "बाहर निकलें")}
-              </button>
-              <button
-                onClick={async () => {
-                  if (confirm(t("Permanently delete account?", "खाता हटाएँ?"))) {
-                    const bucket = reportsBucket();
-                    // Supabase requires owned objects to be removed before deleting the account.
-                    while (true) {
-                      const { data: files, error: listError } =
-                        await bucket.list(user.id, { limit: 100 });
-                      if (listError) {
-                        if (listError.message.includes("Bucket not found"))
-                          break;
-                        return notify(failure);
+              {!guest && (
+                <>
+                  <button
+                    onClick={async () => {
+                      await db.auth.signOut();
+                      location.reload();
+                    }}
+                  >
+                    {t("Sign out", "बाहर निकलें")}
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (
+                        confirm(t("Permanently delete account?", "खाता हटाएँ?"))
+                      ) {
+                        const bucket = reportsBucket();
+                        // Supabase requires owned objects to be removed before deleting the account.
+                        while (true) {
+                          const { data: files, error: listError } =
+                            await bucket.list(user.id, { limit: 100 });
+                          if (listError) {
+                            if (listError.message.includes("Bucket not found"))
+                              break;
+                            return notify(failure);
+                          }
+                          if (!files.length) break;
+                          const { error: removeError } = await bucket.remove(
+                            files.map((file) => user.id + "/" + file.name),
+                          );
+                          if (removeError) return notify(failure);
+                        }
+                        const { error } = await db.rpc("delete_profile");
+                        if (error) return notify(failure);
+                        await db.auth.signOut();
+                        location.reload();
                       }
-                      if (!files.length) break;
-                      const { error: removeError } = await bucket.remove(
-                        files.map((file) => user.id + "/" + file.name),
-                      );
-                      if (removeError) return notify(failure);
-                    }
-                    const { error } = await db.rpc("delete_profile");
-                    if (error) return notify(failure);
-                    await db.auth.signOut();
-                    location.reload();
-                  }
-                }}
-              >
-                {t("Delete account", "खाता हटाएँ")}
-              </button>
+                    }}
+                  >
+                    {t("Delete account", "खाता हटाएँ")}
+                  </button>
+                </>
+              )}
             </article>
           </div>
         )}
