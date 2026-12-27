@@ -114,9 +114,39 @@ export function comparison(rows, date = day()) {
     };
   });
 }
-export function ledger(userId) {
-  return Object.keys(localStorage)
-    .filter((k) => k.startsWith("phm-cost:" + userId + ":"))
-    .map((k) => JSON.parse(localStorage[k]))
-    .sort((a, b) => b.time - a.time);
+export function ledger(userId, history = []) {
+  const prefix = "phm-cost:" + userId + ":";
+  const reset = Number(localStorage.getItem("phm-reset:" + userId) || 0);
+  const calls = new Map();
+  for (const { id, created, kind, model, usage } of history || []) {
+    const time = Date.parse(created);
+    if (id && usage && time > reset)
+      calls.set(id, { kind, model, usage, time });
+  }
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(prefix)) continue;
+    try {
+      const call = JSON.parse(localStorage[key]);
+      if (call?.usage && call.time > reset)
+        calls.set(key.slice(prefix.length), call);
+    } catch {}
+  }
+  return Array.from(calls.values()).sort((a, b) => b.time - a.time);
+}
+export function sampleUsage(kind) {
+  const [input_tokens, output_tokens] = [
+    [768, 246],
+    [168, 98],
+    [1236, 391],
+    [1420, 325],
+  ][kind];
+  return {
+    kind,
+    model: "Simulation",
+    usage: {
+      input_tokens,
+      output_tokens,
+      total_tokens: input_tokens + output_tokens,
+    },
+  };
 }

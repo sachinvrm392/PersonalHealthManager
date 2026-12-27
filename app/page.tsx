@@ -57,6 +57,7 @@ import {
   severity,
   hindi,
   ledger,
+  sampleUsage,
 } from "./model";
 
 // Read-only presentation data. Never add these rows to the patient profile.
@@ -183,6 +184,7 @@ export default function Manager() {
     language(localStorage.phmHindi === "true");
     if (new URLSearchParams(location.search).get("guest") === "1") {
       setGuest(true);
+      count([0, 1, 2, 3].map(sampleUsage));
       setUser({ id: "guest", email: "Guest · Fictional patient" });
       setProfile({
         name: "Rajesh Sharma",
@@ -206,7 +208,7 @@ export default function Manager() {
       if (!active) return;
       if (error) throw error;
       setUser(account);
-      count(ledger(account.id));
+      count(ledger(account.id, data.payload?.reportHistory));
       days(data.remaining);
       const presentation =
         new URLSearchParams(location.search).get("demo") === "1";
@@ -261,11 +263,12 @@ export default function Manager() {
         const next = JSON.parse(event.newValue || "null")?.user?.id;
         if (next !== user?.id) location.reload();
       }
-      if (user) count(ledger(user.id));
+      if (user && event.key?.startsWith("phm-"))
+        count(ledger(user.id, profile?.reportHistory));
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, [user, guest]);
+  }, [user, guest, profile]);
   useEffect(() => {
     document.documentElement.lang = hi ? "hi" : "en";
   }, [hi]);
@@ -616,6 +619,7 @@ export default function Manager() {
           answers: { ...current.answers, [date + hi + kind]: result },
           reportHistory: [entry, ...current.reportHistory],
         });
+        count((previous) => [sampleUsage(kind), ...previous]);
         if (kind === 1 || kind === 3) {
           respond(result);
           setLocalReply(true);
@@ -687,7 +691,12 @@ export default function Manager() {
             model: result.model,
           }),
         );
-        count(ledger(user.id));
+        count(
+          ledger(
+            user.id,
+            result.saved?.profile?.reportHistory ?? current.reportHistory,
+          ),
+        );
       }
 
       if (result.reason === "storage")
@@ -1190,7 +1199,10 @@ export default function Manager() {
           <summary>
             <Zap />{" "}
             <strong>
-              {sum(cost).toLocaleString()} {t("AI tokens", "AI टोकन")}
+              {sum(cost).toLocaleString()}{" "}
+              {guest
+                ? t("simulated tokens", "नमूना टोकन")
+                : t("AI tokens", "AI टोकन")}
             </strong>
             {actions.map((a, i) => (
               <span key={a}>
@@ -1201,8 +1213,12 @@ export default function Manager() {
           </summary>
           <article>
             {t(
-              "This browser · Calls / Input / Output / Total",
-              "यह ब्राउज़र · कॉल / इन / आउट / कुल",
+              guest
+                ? "Simulated · No API charges · Calls / Input / Output / Total"
+                : "Calls / Input / Output / Total",
+              guest
+                ? "नमूना · कोई API खर्च नहीं · कॉल / इन / आउट / कुल"
+                : "कॉल / इन / आउट / कुल",
             )}
             {[...actions, t("Total", "कुल")].map((a, i) => {
               const list = cost.filter(
@@ -1239,6 +1255,14 @@ export default function Manager() {
             <button
               onClick={() => {
                 if (confirm(t("Clear local counts?", "गणना हटाएँ?"))) {
+                  if (guest) {
+                    count([]);
+                    return;
+                  }
+                  localStorage.setItem(
+                    "phm-reset:" + user.id,
+                    String(Date.now()),
+                  );
                   Object.keys(localStorage)
                     .filter((k) => k.startsWith("phm-cost:" + user.id + ":"))
                     .forEach((k) => localStorage.removeItem(k));
