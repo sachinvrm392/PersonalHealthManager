@@ -1266,27 +1266,6 @@ export default function Manager() {
         </button>
       </header>
       <main>
-        {guest && (
-          <article className="demoBanner row">
-            <div>
-              <strong>
-                {t(
-                  "Judge preview · Fictional data only",
-                  "अतिथि डेमो · काल्पनिक डेटा",
-                )}
-              </strong>
-              <div>
-                {t(
-                  "60 days of sample readings. AI is simulated. Edits reset on refresh. Do not enter personal data.",
-                  "60 दिन के नमूने। AI का अनुकरण। रीफ़्रेश पर बदलाव हटेंगे। निजी डेटा न डालें।",
-                )}
-              </div>
-            </div>
-            <button onClick={() => location.reload()}>
-              {t("Reset demo", "डेमो रीसेट करें")}
-            </button>
-          </article>
-        )}
         <div className="row">
           <div>
             <small>{day()}</small>
