@@ -1049,12 +1049,11 @@ export default function Manager() {
           </div>
           {screen === 0 ? (
             <div>
-              <button aria-pressed={demo} onClick={() => switchView(!demo)}>
-                {demo
-                  ? t("View my dashboard", "मेरा डैशबोर्ड देखें")
-                  : t("20-day demo", "20 दिन का डेमो")}
-              </button>
-              {!demo && launch}
+              {demo ? (
+                <button onClick={() => switchView(false)}>
+                  {t("View my dashboard", "मेरा डैशबोर्ड देखें")}
+                </button>
+              ) : launch}
             </div>
           ) : (
             <a href="tel:112">
@@ -1660,16 +1659,11 @@ export default function Manager() {
                     )
                   : t("My health records", "मेरे स्वास्थ्य रिकॉर्ड")}
               </strong>
-              <button
-                onClick={() => {
-                  setDemoDays(20);
-                  switchView(!demo);
-                }}
-              >
-                {demo
-                  ? t("View my records", "मेरे रिकॉर्ड देखें")
-                  : t("20-day demo", "20 दिन का डेमो")}
-              </button>
+              {demo && (
+                <button onClick={() => switchView(false)}>
+                  {t("View my records", "मेरे रिकॉर्ड देखें")}
+                </button>
+              )}
             </article>
             <article>
               <div className="row">
