@@ -45,6 +45,7 @@ import {
   YAxis,
   CartesianGrid,
 } from "recharts";
+import { Brand, ThemeSwitch } from "./Brand";
 import { HomeCare, needsCare, VitalStatus, vitalSnapshot } from "./VitalStatus";
 import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
 
@@ -209,7 +210,7 @@ export default function Manager() {
   if (checking)
     return (
       <div className="welcome" role="status">
-        Personal Health Manager …
+        BreatheWell COPD …
       </div>
     );
   if (!user || !profile)
@@ -924,10 +925,7 @@ export default function Manager() {
     <>
       <aside>
         <div className="brand">
-          <Wind size={40} />
-          Personal Health
-          <br />
-          Manager
+          <Brand />
         </div>
         {menu.map((m, i) => {
           const Icon = [
@@ -1023,6 +1021,7 @@ export default function Manager() {
             </button>
           </article>
         </details>
+        <ThemeSwitch hi={hi} />
         {toggle}
         <button
           disabled={busy}
@@ -1044,7 +1043,7 @@ export default function Manager() {
                 ? demo
                   ? t("Demo patient · Rajesh Sharma", "डेमो रोगी · राजेश शर्मा")
                   : t("Hello, ", "नमस्ते, ") + profile.name
-                : menu[screen] || "Personal Health Manager"}
+                : menu[screen] || "BreatheWell COPD"}
             </h1>
           </div>
           {screen === 0 ? (
@@ -1053,7 +1052,9 @@ export default function Manager() {
                 <button onClick={() => switchView(false)}>
                   {t("View my dashboard", "मेरा डैशबोर्ड देखें")}
                 </button>
-              ) : launch}
+              ) : (
+                launch
+              )}
             </div>
           ) : (
             <a href="tel:112">

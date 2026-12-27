@@ -1,4 +1,4 @@
-# Personal Health Manager
+# BreatheWell COPD
 
 A bilingual web app for people living with chronic obstructive pulmonary disease (COPD). Patients can record daily symptoms, see how their breathing has changed, and bring a concise report to a clinical appointment.
 

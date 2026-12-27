@@ -591,3 +591,32 @@ header details {
 @media print {
   .medicationList .report-controls {display:none!important}
 }
+
+.brand img,.wordmark img {width:44px;height:44px;flex:none}
+.brand b,.wordmark b {display:block;font-size:.65em;letter-spacing:.18em;color:#63e5d5}
+.wordmark span {text-align:left;line-height:1.18}
+.wordmark b {color:#00796b}
+.themeSwitch {width:44px;min-height:44px;padding:0;border:1px solid #a7cecf;border-radius:50%;flex:none}
+.welcome nav div {flex-wrap:wrap}
+@media(max-width:800px){.brand img{width:32px;height:32px}.welcome nav div button:not(.themeSwitch){padding:7px 9px}}
+@media screen {
+ html[data-theme="dark"] {color-scheme:dark}
+ html[data-theme="dark"] body,html[data-theme="dark"] .welcome {background:#091925;color:#e5f2fa}
+ [data-theme="dark"] aside {background:#0c2639}
+ [data-theme="dark"] :is(article,form,header,.carePanel, .demoBanner b,.accent button) {background:#122b3d;color:#e7f4fb;border-color:#305064}
+ [data-theme="dark"] :is(.accent,.vitalStatus,.demoBanner) {background:#10363e;border-color:#31726f}
+ [data-theme="dark"] :is(input,textarea,select,option) {background:#091e2d;color:#effaff;border-color:#507084}
+ [data-theme="dark"] :is(.welcome .wordmark,.copy p,.returning,.benefits p,header summary,small) {color:#bfd5e4}
+ [data-theme="dark"] :is(button,a,.copy em,.wordmark b,.eyebrow,header svg,header summary strong,.vitalStatus strong,.careLine .within,.demoBanner b,.accent button) {color:#76e9d8}
+ [data-theme="dark"] :is(button,a):hover {background:#224658}
+ [data-theme="dark"] :is(.primary,button[aria-pressed=true],button[aria-current=true]) {background:#08796f;color:white}
+ [data-theme="dark"] :is(.reviewVital,.report-notice,.notice) {background:#402f19;color:#ffe3ad}
+ [data-theme="dark"] :is(.reviewVital strong,.careLine .high,.careLine .low) {color:#ffd38a}
+ [data-theme="dark"] :is(.alert,.alert a,.warn,.urgentVital,.urgentVital strong,.urgentVital a,.homeCare .careWarning) {background:#48202d;color:#ffbec6}
+ [data-theme="dark"] :is(td,th,.careLine,details,.medicationList,.benefits) {border-color:#395767}
+ [data-theme="dark"] .intro img {box-shadow:8px 8px #164549}
+ [data-theme="dark"] .recharts-cartesian-axis-tick-value {fill:#c6dce9}
+ [data-theme="dark"] .recharts-default-tooltip {background:#102a3a!important;color:#fff}
+ [data-theme="dark"] .recharts-tooltip-item {color:#76e9d8!important}
+ [data-theme="dark"] .recharts-area-curve {stroke:#59dacc}
+}

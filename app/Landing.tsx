@@ -1,6 +1,6 @@
+import { Brand, ThemeSwitch } from "./Brand";
 import { useState } from "react";
 import {
-  Wind,
   Globe,
   ArrowRight,
   ClipboardCheck,
@@ -43,10 +43,10 @@ export default function Landing({ hi, language, t }) {
     <div className="welcome">
       <nav>
         <button className="wordmark" onClick={() => setSignup(null)}>
-          <Wind />
-          Personal Health Manager
+          <Brand />
         </button>
         <div>
+          <ThemeSwitch hi={hi} />
           <button
             onClick={() => {
               language(!hi);

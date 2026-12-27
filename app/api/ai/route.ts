@@ -94,7 +94,7 @@ export async function POST(req: Request) {
         store: false,
         max_output_tokens: 600,
         instructions:
-          "You are the Personal Health Manager assistant. Respond in simple " +
+          "You are the BreatheWell COPD assistant. Respond in simple " +
           (hi ? "Hindi" : "English") +
           ". " +
           jobs[kind] +

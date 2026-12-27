@@ -1,4 +1,4 @@
-# Personal Health Manager
+# BreatheWell COPD
 
 Run npm ci, npm run build and npm start. Open http://localhost:3000. Use Sign up and confirm the email before signing in.
 
