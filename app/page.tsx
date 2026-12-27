@@ -117,6 +117,7 @@ export default function Manager() {
   const [shareMeds, setShareMeds] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [demo, setDemo] = useState(false);
+  const [fillGaps, setFillGaps] = useState(true);
   const [demoDays, setDemoDays] = useState(30);
   const [offset, selectOffset] = useState(0);
   const [samples, setSamples] = useState<any[]>([]);
@@ -190,7 +191,7 @@ export default function Manager() {
       days(data.remaining);
       const presentation =
         new URLSearchParams(location.search).get("demo") === "1";
-      if (presentation) {
+      {
         const result = await db
           .from("demo_history")
           .select("*")
@@ -285,7 +286,25 @@ export default function Manager() {
   const historyDays = demo ? demoDays : range;
   const selectedOffset = Math.min(offset, historyDays - 1);
   const selectedDate = day(selectedOffset);
-  const selected = dashboardRows.find((row) => row.date === selectedDate);
+  const metricKey = fields[metric][0];
+  const historyPoints =
+    screen === 3
+      ? Array.from({ length: historyDays }, (_, i) => {
+          const date = day(i);
+          const row = dashboardRows.find((r) => r.date === date);
+          const value = row?.[metricKey];
+          if (value && value !== "Unsure") return { ...row, sample: demo };
+          const sample = (samples.length === 60 ? samples : demoReadings())[i];
+          return !demo && fillGaps
+            ? { ...sample, date, sample: true }
+            : { date, sample: false };
+        })
+      : [];
+  const selected = historyPoints[selectedOffset];
+  const actualCount = historyPoints.filter(
+    (r) => !r.sample && r[metricKey],
+  ).length;
+  const mixed = !demo && fillGaps && actualCount < historyDays;
   const visible = dashboardRows.filter((r) => r.date >= day(historyDays - 1));
   function go(n) {
     setNavOpen(false);
@@ -794,9 +813,11 @@ export default function Manager() {
     const [name, label, local, unit] = fields[index];
     const points = Array.from({ length }, (_, i) => {
       const date = day(length - i - 1),
-        val = source.find((r) => r.date === date)?.[name];
+        row = source.find((r) => r.date === date),
+        val = row?.[name];
       return {
         date: date.slice(5),
+        sample: !!row?.sample,
         value:
           !val || val === "Unsure"
             ? null
@@ -854,14 +875,49 @@ export default function Manager() {
               strokeWidth={2}
             />
           )}
-          <Tooltip formatter={(v) => [format(v), t(label, local)]} />
+          <Tooltip
+            formatter={(v, _, item) => [
+              format(v),
+              item.payload?.sample
+                ? t("Fictional sample", "काल्पनिक माप")
+                : t(label, local),
+            ]}
+          />
           <Area
             type="linear"
             dataKey="value"
             fill={"url(#tint" + index + ")"}
             stroke="#00877e"
             strokeWidth={3}
-            dot={{ r: length > 30 ? 2 : 4, fill: "#fff", strokeWidth: 2 }}
+            strokeDasharray={screen === 3 && mixed ? "5 4" : undefined}
+            dot={
+              screen === 3
+                ? (props: any) => {
+                    const { cx, cy, payload } = props;
+                    if (payload.value == null) return <g key={payload.date} />;
+                    return payload.sample ? (
+                      <path
+                        key={payload.date}
+                        data-origin="sample"
+                        d={"M" + cx + " " + (cy - 5) + "l5 5 -5 5 -5 -5Z"}
+                        fill="#fbbf24"
+                        stroke="#854d0e"
+                      />
+                    ) : (
+                      <circle
+                        key={payload.date}
+                        data-origin="recorded"
+                        cx={cx}
+                        cy={cy}
+                        r={4}
+                        fill="#fff"
+                        stroke="#00877e"
+                        strokeWidth={2}
+                      />
+                    );
+                  }
+                : { r: 4, fill: "#fff", strokeWidth: 2 }
+            }
           />
         </AreaChart>
       </ResponsiveContainer>
@@ -1795,9 +1851,33 @@ export default function Manager() {
                   ))}
                 </div>
               </div>
-              {chart(metric, historyDays, dashboardRows)}
+              {!demo && actualCount < historyDays && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={fillGaps}
+                    onChange={(e) => setFillGaps(e.target.checked)}
+                  />
+                  {t(
+                    "Show fictional samples for missing dates",
+                    "खाली तारीखों के लिए काल्पनिक माप दिखाएँ",
+                  )}
+                </label>
+              )}
+              {mixed && (
+                <div className="notice">
+                  {t(
+                    "Illustration only · ◆ Fictional samples · ○ Your readings. Samples are excluded from reports and AI.",
+                    "केवल उदाहरण · ◆ काल्पनिक माप · ○ आपके माप। रिपोर्ट और AI में काल्पनिक माप शामिल नहीं हैं।",
+                  )}
+                </div>
+              )}
+              {chart(metric, historyDays, historyPoints)}
               <div className="row">
                 <strong aria-live="polite">
+                  {selected?.sample
+                    ? t("Fictional sample · ", "काल्पनिक माप · ")
+                    : ""}
                   {selectedDate} · {t(fields[metric][1], fields[metric][2])} ·{" "}
                   {selected?.[fields[metric][0]]
                     ? translate(selected[fields[metric][0]]) +
@@ -1805,8 +1885,10 @@ export default function Manager() {
                     : t("No reading", "माप नहीं है")}
                 </strong>
                 <small>
-                  {visible.length} / {historyDays}{" "}
-                  {t("days recorded", "दिन दर्ज")}
+                  {demo ? historyDays : actualCount} / {historyDays}{" "}
+                  {demo
+                    ? t("sample days", "काल्पनिक दिन")
+                    : t("days recorded", "दिन दर्ज")}
                 </small>
               </div>
               <label>
