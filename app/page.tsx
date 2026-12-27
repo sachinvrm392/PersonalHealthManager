@@ -1064,9 +1064,7 @@ export default function Manager() {
       <main>
         <div className="row">
           <div>
-            <small>
-              {day()} · {t("Trial days left: ", "शेष दिन ") + trial}
-            </small>
+            <small>{day()}</small>
             <h1>
               {screen === 0
                 ? demo
@@ -2256,7 +2254,6 @@ export default function Manager() {
             </form>
             <article>
               {toggle}
-              <p>{trial + " " + t("trial days remaining", "दिन शेष")}</p>
               <a
                 download="health.json"
                 href={

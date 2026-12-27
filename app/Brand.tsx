@@ -14,37 +14,56 @@ export function Brand() {
 
 export function ThemeSwitch({ hi }: { hi: boolean }) {
   const [dark, setDark] = useState(false);
-  function apply(next: boolean) {
-    document.documentElement.dataset.theme = next ? "dark" : "light";
-    setDark(next);
+  function apply(value: boolean) {
+    document.documentElement.dataset.theme = value ? "dark" : "light";
+    setDark(value);
   }
   useEffect(() => {
-    const preference = localStorage.getItem("phm-theme");
-    apply(
-      preference
-        ? preference === "dark"
-        : window.matchMedia("(prefers-color-scheme: dark)").matches,
-    );
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    function sync() {
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem("phm-theme");
+      } catch {}
+      apply(saved === "dark" || (saved !== "light" && system.matches));
+    }
+    const changed = (e: StorageEvent) => {
+      if (!e.key || e.key === "phm-theme") sync();
+    };
+    sync();
+    window.addEventListener("storage", changed);
+    window.addEventListener("pageshow", sync);
+    system.addEventListener("change", sync);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("pageshow", sync);
+      system.removeEventListener("change", sync);
+    };
   }, []);
-  const label = dark
-    ? hi
-      ? "लाइट मोड"
-      : "Light mode"
-    : hi
-      ? "डार्क मोड"
-      : "Dark mode";
   return (
-    <button
-      type="button"
-      className="themeSwitch"
-      title={label}
-      aria-label={label}
-      onClick={() => {
-        localStorage.setItem("phm-theme", dark ? "light" : "dark");
-        apply(!dark);
-      }}
-    >
-      {dark ? <Sun /> : <Moon />}
-    </button>
+    <span className="modePicker" role="group" aria-label={hi ? "थीम" : "Theme"}>
+      {[false, true].map((value) => {
+        const label = value ? (hi ? "डार्क" : "Dark") : hi ? "लाइट" : "Light";
+        return (
+          <button
+            key={label}
+            type="button"
+            className="themeSwitch"
+            title={label}
+            aria-label={label}
+            aria-pressed={dark === value}
+            onClick={() => {
+              apply(value);
+              try {
+                localStorage.setItem("phm-theme", value ? "dark" : "light");
+              } catch {}
+            }}
+          >
+            {value ? <Moon /> : <Sun />}
+            <span>{label}</span>
+          </button>
+        );
+      })}
+    </span>
   );
 }
