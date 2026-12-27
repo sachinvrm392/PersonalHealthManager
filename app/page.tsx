@@ -118,6 +118,7 @@ function demoReadings() {
 }
 
 export default function Manager() {
+  const [reviewFiles, permitFiles] = useState(false);
   const [shareMeds, setShareMeds] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const [guest, setGuest] = useState(false);
@@ -359,6 +360,7 @@ export default function Manager() {
   );
   const visible = dashboardRows.filter((r) => r.date >= day(historyDays - 1));
   function go(n) {
+    permitFiles(false);
     setNavOpen(false);
     setShareMeds(false);
     if (busy) return;
@@ -582,8 +584,14 @@ export default function Manager() {
       );
   }
 
-  async function analyze(kind, current = profile, date = day()) {
+  async function analyze(
+    kind,
+    current = profile,
+    date = day(),
+    attached: string[] = [],
+  ) {
     if (busy || !current.ai || !trial) return;
+    permitFiles(false);
     notify("");
     setShareMeds(false);
     respond("");
@@ -674,7 +682,7 @@ export default function Manager() {
           upload,
           version: current.version || 0,
           forecast: kind === 0 || kind === 2 ? forecast : null,
-          ...(kind === 0 ? { reportDate: date } : {}),
+          ...(kind === 0 ? { reportDate: date, attached } : {}),
         }),
       });
       const result = await response.json().catch(() => ({}));
@@ -1132,7 +1140,7 @@ export default function Manager() {
             "यह रिपोर्ट दवा का पर्चा नहीं है। बदलाव से पहले डॉक्टर या फार्मासिस्ट से पर्चा जाँचें। पूछें कि कौन सा इनहेलर रोज़ के लिए और कौन सा अचानक लक्षणों के लिए है।",
           )}
         </p>
-        {!demo && (screen===0 || (exportable && screen!==4)) && (
+        {!demo && (screen === 0 || (exportable && screen !== 4)) && (
           <Upcoming
             t={t}
             items={profile.prescribedSchedule}
@@ -1825,6 +1833,7 @@ export default function Manager() {
                   disabled={busy}
                   onChange={(event) => {
                     setShareMeds(false);
+                    permitFiles(false);
                     setReportDate(event.target.value);
                     notify("");
                   }}
@@ -1919,9 +1928,40 @@ export default function Manager() {
                           "आज की जाँच पूरी करें।",
                         ))}
                 </p>
+                {!guest && !!reportEntry?.reports?.length && (
+                  <div className="report-controls">
+                    <h3>
+                      {t("Review supporting documents", "दस्तावेज़ों की समीक्षा")}
+                    </h3>
+                    {reportEntry.reports.map((r) => (
+                      <div key={r.id}>{r.name}</div>
+                    ))}
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={reviewFiles}
+                        disabled={busy}
+                        onChange={(e) => permitFiles(e.target.checked)}
+                      />
+                      {t(
+                        "Send all files listed above to OpenAI with this check-in history. Use only written reports or prescription photos, not scans of anatomy. The saved summary and PDF may contain medication details. Verify with your clinician.",
+                        "ऊपर की सभी फ़ाइलें जाँच इतिहास के साथ OpenAI को भेजें। केवल लिखित रिपोर्ट या पर्चे की तस्वीरें भेजें। सारांश और PDF में दवा का विवरण आ सकता है। डॉक्टर से जाँचें।",
+                      )}
+                    </label>
+                  </div>
+                )}
                 <button
                   disabled={busy || !reportEntry || !aiEnabled}
-                  onClick={() => analyze(0, profile, reportDate)}
+                  onClick={() =>
+                    analyze(
+                      0,
+                      profile,
+                      reportDate,
+                      reviewFiles && !guest
+                        ? (reportEntry.reports || []).map((r) => r.id)
+                        : [],
+                    )
+                  }
                 >
                   {guest
                     ? t("Refresh local summary", "सारांश अपडेट करें")
@@ -1937,8 +1977,8 @@ export default function Manager() {
                           "अतिथि सारांश जाँच के माप से बनते हैं। OpenAI के लिए लॉग इन करें।",
                         )
                       : t(
-                          "OpenAI uses up to eight days of check-ins and notes. Attachments and dose logs are excluded.",
-                          "OpenAI आठ दिन तक के माप और नोट देखता है। फ़ाइलें और खुराक शामिल नहीं हैं।",
+                          "OpenAI uses up to eight days of check-ins and notes. Files require separate consent each time. Dose logs are excluded.",
+                          "OpenAI आठ दिन तक के माप और नोट देखता है। फ़ाइलों के लिए अलग अनुमति चाहिए। खुराक लॉग शामिल नहीं हैं।",
                         )}
                   </small>
                   <ForecastPicker
