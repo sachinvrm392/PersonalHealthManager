@@ -38,6 +38,7 @@ import {
 import {
   ResponsiveContainer,
   AreaChart,
+  ReferenceLine,
   Area,
   Tooltip,
   XAxis,
@@ -49,10 +50,20 @@ import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
 // Read-only presentation data. Never add these rows to the patient profile.
 function demoReadings() {
   return [
+    [97, 78, 36.6, 120, 78, 1, 0, 30],
+    [96, 82, 36.7, 124, 80, 1, 1, 27],
+    [97, 77, 36.6, 119, 77, 0, 0, 32],
+    [95, 85, 36.9, 126, 81, 1, 1, 23],
+    [96, 80, 36.7, 122, 78, 1, 0, 29],
+    [94, 89, 37, 129, 83, 2, 1, 18],
+    [95, 84, 36.8, 125, 81, 1, 2, 22],
+    [94, 91, 37.1, 132, 84, 2, 1, 15],
+    [95, 87, 36.9, 128, 82, 1, 2, 19],
+    [94, 90, 37, 130, 83, 2, 2, 16],
     [96, 81, 36.7, 123, 79, 1, 1, 25],
     [94, 89, 37.1, 130, 82, 2, 2, 16],
     [95, 85, 36.8, 126, 80, 1, 1, 21],
-    [93, 96, 37.3, 135, 86, 2, 2, 10],
+    [93, 96, 37.3, 135, 86, 3, 3, 10],
     [94, 91, 37.1, 131, 83, 2, 2, 14],
     [96, 83, 36.8, 125, 80, 1, 1, 22],
     [95, 86, 37, 128, 81, 2, 1, 18],
@@ -61,7 +72,7 @@ function demoReadings() {
     [97, 78, 36.7, 120, 78, 1, 0, 30],
   ]
     .map(([oxygen, pulse, temp, sys, dia, breath, cough, minutes], i) => ({
-      date: day(9 - i),
+      date: day(19 - i),
       oxygen,
       pulse,
       temp,
@@ -76,6 +87,7 @@ function demoReadings() {
 
 export default function Manager() {
   const [demo, setDemo] = useState(false);
+  const [demoDays, setDemoDays] = useState(20);
   const [demoMetric, setDemoMetric] = useState(0);
   const [checking, setChecking] = useState(true);
   const [pendingReports, setPendingReports] = useState<PendingReport[]>([]);
@@ -221,11 +233,12 @@ export default function Manager() {
   }
   const answer = (k) =>
     profile.answers[(k === 0 && screen === 2 ? reportDate : day()) + hi + k];
-  const visible = rows.filter((r) => r.date >= day(range - 1));
+  const historyDays = demo ? demoDays : range;
+  const visible = dashboardRows.filter((r) => r.date >= day(historyDays - 1));
   function go(n) {
     if (busy) return;
     notify("");
-    if (n !== 0 && demo) {
+    if (n !== 0 && n !== 3 && demo) {
       switchView(false);
       if (!profile.name) return;
     }
@@ -761,6 +774,14 @@ export default function Manager() {
             axisLine={false}
             tickLine={false}
           />
+          {demo && screen === 3 && (
+            <ReferenceLine
+              x={day(6).slice(5)}
+              stroke="#b45309"
+              strokeWidth={2}
+              strokeDasharray="5 4"
+            />
+          )}
           <Tooltip formatter={(v) => [format(v), t(label, local)]} />
           <Area
             type="linear"
@@ -971,7 +992,7 @@ export default function Manager() {
               <button aria-pressed={demo} onClick={() => switchView(!demo)}>
                 {demo
                   ? t("View my dashboard", "मेरा डैशबोर्ड देखें")
-                  : t("10-day demo", "10 दिन का डेमो")}
+                  : t("20-day demo", "20 दिन का डेमो")}
               </button>
               {!demo && launch}
             </div>
@@ -1055,8 +1076,8 @@ export default function Manager() {
                   </strong>
                   <div>
                     {t(
-                      "10 daily check-ins · Separate from your health record",
-                      "10 दैनिक जाँच · आपके स्वास्थ्य रिकॉर्ड से अलग",
+                      "20 daily check-ins · Separate from your health record",
+                      "20 दैनिक जाँच · आपके स्वास्थ्य रिकॉर्ड से अलग",
                     )}
                   </div>
                 </div>
@@ -1108,10 +1129,20 @@ export default function Manager() {
                       ))}
                     </div>
                     {chart(demoMetric, 10, dashboardRows)}
+                    <button
+                      onClick={() => {
+                        setDemoDays(20);
+                        go(3);
+                      }}
+                    >
+                      {t("Explore 20-day history", "20 दिन का इतिहास देखें")}{" "}
+                      <ArrowRight />
+                    </button>
+                    <br />{" "}
                     <small>
                       {t(
-                        "Day 4 · Rajesh reviewed his care plan with his clinician.",
-                        "दिन 4 · राजेश ने डॉक्टर के साथ देखभाल योजना की समीक्षा की।",
+                        "Day 14 · Rajesh reviewed his care plan with his clinician.",
+                        "दिन 14 · राजेश ने डॉक्टर के साथ देखभाल योजना की समीक्षा की।",
                       )}
                     </small>
                   </article>
@@ -1122,8 +1153,8 @@ export default function Manager() {
                     </h3>
                     <p>
                       {t(
-                        "On day 4, oxygen saturation dipped to 93% and pulse rose to 96 bpm. Rajesh contacted his care team and followed their plan.",
-                        "दिन 4 पर ऑक्सीजन 93% और नाड़ी 96 थी। राजेश ने डॉक्टर से संपर्क किया और उनकी योजना का पालन किया।",
+                        "On day 14, oxygen saturation dipped to 93% and pulse rose to 96 bpm. Rajesh contacted his care team and followed their plan.",
+                        "दिन 14 पर ऑक्सीजन 93% और नाड़ी 96 थी। राजेश ने डॉक्टर से संपर्क किया और उनकी योजना का पालन किया।",
                       )}
                     </p>
                     <p>
@@ -1534,6 +1565,26 @@ export default function Manager() {
         )}
         {screen === 3 && (
           <>
+            <article className="demoBanner row">
+              <strong>
+                {demo
+                  ? t(
+                      "Rajesh Sharma · Fictional readings",
+                      "राजेश शर्मा · काल्पनिक रिकॉर्ड",
+                    )
+                  : t("My health records", "मेरे स्वास्थ्य रिकॉर्ड")}
+              </strong>
+              <button
+                onClick={() => {
+                  setDemoDays(20);
+                  switchView(!demo);
+                }}
+              >
+                {demo
+                  ? t("View my records", "मेरे रिकॉर्ड देखें")
+                  : t("20-day demo", "20 दिन का डेमो")}
+              </button>
+            </article>
             <article>
               <div className="row">
                 <div>
@@ -1548,18 +1599,30 @@ export default function Manager() {
                   ))}
                 </div>
                 <div>
-                  {[7, 30].map((n) => (
+                  {(demo ? [7, 20] : [7, 30]).map((n) => (
                     <button
                       key={n}
-                      aria-pressed={range === n}
-                      onClick={() => period(n)}
+                      aria-pressed={historyDays === n}
+                      onClick={() => (demo ? setDemoDays(n) : period(n))}
                     >
                       {n} {t("days", "दिन")}
                     </button>
                   ))}
                 </div>
               </div>
-              {chart(metric, range)}
+              {chart(metric, historyDays, dashboardRows)}
+              {demo && (
+                <p>
+                  <b style={{ color: "#92400e" }}>
+                    {day(6)} · {t("Care plan review", "देखभाल योजना की समीक्षा")}
+                  </b>{" "}
+                  ·{" "}
+                  {t(
+                    "The dashed line marks when Rajesh contacted his clinician after a simulated app prompt.",
+                    "बिंदीदार रेखा उस दिन को दिखाती है जब राजेश ने डेमो ऐप के सुझाव पर डॉक्टर से संपर्क किया।",
+                  )}
+                </p>
+              )}
             </article>
             <div className="columns">
               <article>
@@ -1574,76 +1637,117 @@ export default function Manager() {
                         <ChevronDown />
                       </b>
                     </summary>
-                    {detail(r)}
+                    {detail(r, !demo)}
                   </details>
                 ))}
               </article>
-              <article id="print">
-                <div data-report-text>
-                  <h3>{t("Weekly report", "साप्ताहिक रिपोर्ट")}</h3>
-                  {day(6)} — {day()} · {week.length}/7
-                  {fields.slice(0, 5).map(([k, a, b]) => {
-                    const readings = week.filter((r) => r[k]).map((r) => +r[k]);
+              {demo ? (
+                <article className="accent">
+                  <h3>
+                    {t(
+                      "Review day vs. last 3 days",
+                      "समीक्षा का दिन और पिछले 3 दिन",
+                    )}
+                  </h3>
+                  {[0, 1, 5, 6].map((i) => {
+                    const [key, en, local, unit] = fields[i];
+                    const values = dashboardRows
+                      .slice(0, 3)
+                      .map((row) => row[key]);
+                    const recent =
+                      typeof unit === "string"
+                        ? Math.min(...values) +
+                          "–" +
+                          Math.max(...values) +
+                          " " +
+                          unit
+                        : [...new Set(values)].map(translate).join(" / ");
                     return (
-                      <div className="row" key={k}>
-                        {t(a, b)}{" "}
-                        <b>
-                          {readings.length
-                            ? Math.min(...readings) +
-                              " – " +
-                              Math.max(...readings)
-                            : "—"}
-                        </b>
-                      </div>
+                      <p key={i}>
+                        <b>{t(en, local)}</b>
+                        <br />
+                        {translate(dashboardRows[6][key])}{" "}
+                        {typeof unit === "string" ? unit : ""} → {recent}
+                      </p>
                     );
                   })}
-                  <p>{answer(2) || weeklySummary(week)}</p>
-                </div>
-                {week.length > 0 && (
-                  <>
-                    <ForecastPicker
-                      t={t}
-                      forecast={forecast}
-                      onChange={setForecast}
-                      disabled={busy}
-                    />
-                    <div data-report-text>
-                      <ReportGuidance
+                  <small>
+                    {t(
+                      "The last three days show a steadier pattern in this fictional example. The chart cannot establish what caused the change.",
+                      "इस काल्पनिक उदाहरण में अंतिम तीन दिन अधिक स्थिर रहे। ग्राफ़ से बदलाव का कारण सिद्ध नहीं होता।",
+                    )}
+                  </small>
+                </article>
+              ) : (
+                <article id="print">
+                  <div data-report-text>
+                    <h3>{t("Weekly report", "साप्ताहिक रिपोर्ट")}</h3>
+                    {day(6)} — {day()} · {week.length}/7
+                    {fields.slice(0, 5).map(([k, a, b]) => {
+                      const readings = week
+                        .filter((r) => r[k])
+                        .map((r) => +r[k]);
+                      return (
+                        <div className="row" key={k}>
+                          {t(a, b)}{" "}
+                          <b>
+                            {readings.length
+                              ? Math.min(...readings) +
+                                " – " +
+                                Math.max(...readings)
+                              : "—"}
+                          </b>
+                        </div>
+                      );
+                    })}
+                    <p>{answer(2) || weeklySummary(week)}</p>
+                  </div>
+                  {week.length > 0 && (
+                    <>
+                      <ForecastPicker
                         t={t}
                         forecast={forecast}
-                        urgent={Boolean(today?.urgent)}
-                        worsening={
-                          week.some(
-                            (row) => row.change === "Worse" || row.urgent,
-                          ) || stats.some((item) => item.worse)
-                        }
-                        canExercise={Boolean(profile.plan)}
+                        onChange={setForecast}
+                        disabled={busy}
                       />
-                      <ReportNotice t={t} />
-                    </div>
-                    {reportActions()}
-                  </>
-                )}
-                <button
-                  disabled={!week.length || !aiEnabled || busy}
-                  className="primary"
-                  onClick={() => analyze(2)}
-                >
-                  {t("Generate weekly report", "साप्ताहिक रिपोर्ट बनाएँ")}
-                </button>
-                <div className="printOnly">
-                  {week.map((r) => (
-                    <section key={r.date}>
-                      <b>{r.date}</b>
-                      {detail(r)}
-                    </section>
-                  ))}
-                </div>
-              </article>
+                      <div data-report-text>
+                        <ReportGuidance
+                          t={t}
+                          forecast={forecast}
+                          urgent={Boolean(today?.urgent)}
+                          worsening={
+                            week.some(
+                              (row) => row.change === "Worse" || row.urgent,
+                            ) || stats.some((item) => item.worse)
+                          }
+                          canExercise={Boolean(profile.plan)}
+                        />
+                        <ReportNotice t={t} />
+                      </div>
+                      {reportActions()}
+                    </>
+                  )}
+                  <button
+                    disabled={!week.length || !aiEnabled || busy}
+                    className="primary"
+                    onClick={() => analyze(2)}
+                  >
+                    {t("Generate weekly report", "साप्ताहिक रिपोर्ट बनाएँ")}
+                  </button>
+                  <div className="printOnly">
+                    {week.map((r) => (
+                      <section key={r.date}>
+                        <b>{r.date}</b>
+                        {detail(r)}
+                      </section>
+                    ))}
+                  </div>
+                </article>
+              )}
             </div>
           </>
         )}
-        {screen === 3 && profile.reportHistory?.length > 0 && (
+        {screen === 3 && !demo && profile.reportHistory?.length > 0 && (
           <article>
             <h2>
               {t("Saved reports & AI answers", "सहेजी गई रिपोर्ट और AI उत्तर")}
