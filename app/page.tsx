@@ -45,6 +45,7 @@ import {
   YAxis,
   CartesianGrid,
 } from "recharts";
+import { VitalStatus, vitalSnapshot } from "./VitalStatus";
 import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
 
 // Read-only presentation data. Never add these rows to the patient profile.
@@ -157,7 +158,7 @@ export default function Manager() {
       days(data.remaining);
       const presentation =
         new URLSearchParams(location.search).get("demo") === "1";
-      setDemo(presentation || !data.payload?.rows?.length);
+      setDemo(presentation);
       if (!presentation && !data.payload?.name) open(6);
       setProfile({
         role: "Patient",
@@ -223,6 +224,7 @@ export default function Manager() {
   const reportEntry = rows.find((r) => r.date === reportDate);
   const stats = comparison(rows, reportDate);
   const dashboardRows = demo ? demoReadings() : rows;
+  const vital = vitalSnapshot(dashboardRows, day(), day(1));
   function switchView(showDemo: boolean) {
     setDemo(showDemo);
     const url = new URL(location.href);
@@ -1086,12 +1088,13 @@ export default function Manager() {
                 </b>
               </article>
             )}
+            <VitalStatus snapshot={vital} t={t} />
             <div className="cards">
               {[Droplets, HeartPulse, Thermometer, Activity].map((Icon, i) => {
                 const [k, a, b, u] = fields[i],
-                  r = dashboardRows.find((x) =>
-                    i === 3 ? x.sys && x.dia : x[k],
-                  );
+                  r =
+                    vital.sources[i] ||
+                    (i === 3 ? vital.sources[4] : undefined);
                 return (
                   <article key={k}>
                     <h3>
@@ -1099,7 +1102,13 @@ export default function Manager() {
                       {i === 3 ? t("Blood pressure", "रक्तचाप") : t(a, b)}
                     </h3>
                     <h2>
-                      {r ? (i === 3 ? r.sys + "/" + r.dia : r[k]) : "—"}{" "}
+                      {r
+                        ? i === 3
+                          ? (vital.sources[3]?.sys ?? "—") +
+                            "/" +
+                            (vital.sources[4]?.dia ?? "—")
+                          : r[k]
+                        : "—"}{" "}
                       <small>{u}</small>
                     </h2>
                     <small>{r?.date || t("Not recorded", "दर्ज नहीं")}</small>

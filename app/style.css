@@ -566,3 +566,12 @@ header details {
 .demoBanner b {background:#fff;color:#05665c;padding:8px 14px;border-radius:24px}
 .demoTabs {display:flex;flex-wrap:wrap;margin-bottom:12px}
 .demoTabs button {font-size:14px;padding:8px 12px}
+
+.vitalStatus {margin-bottom:18px;display:grid;gap:6px;background:#effafa;border-left:5px solid teal;padding:18px 22px}
+.vitalStatus .row {flex-wrap:wrap}
+.vitalStatus h3 {margin:0}
+.vitalStatus strong {color:#00685f}
+.vitalStatus.reviewVital {background:#fff7e6;border-left-color:#b45309}
+.reviewVital strong {color:#92400e}
+.vitalStatus.urgentVital {background:#fff1f2;border-left-color:#be123c}
+.urgentVital strong,.urgentVital a {color:#9f1239}
