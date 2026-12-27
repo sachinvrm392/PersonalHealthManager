@@ -575,3 +575,13 @@ header details {
 .reviewVital strong {color:#92400e}
 .vitalStatus.urgentVital {background:#fff1f2;border-left-color:#be123c}
 .urgentVital strong,.urgentVital a {color:#9f1239}
+
+.carePanel {margin:16px 0;background:white;padding:16px;border:1px solid #d1e6ee;border-radius:15px}
+.homeCare {margin-top:20px;font-size:15px;line-height:1.5}
+.homeCare h3 {margin:14px 0 8px}
+.careLine {display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #dce7ef;break-inside:avoid}
+.careLine div:last-child {text-align:right}
+.careLine .within {color:#00685f}
+.careLine .high,.careLine .low {color:#92400e}
+.homeCare .careWarning {color:#991b1b;border-left:4px solid;padding-left:12px}
+.homeCare li {margin-bottom:8px;break-inside:avoid}

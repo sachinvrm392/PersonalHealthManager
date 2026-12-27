@@ -45,7 +45,7 @@ import {
   YAxis,
   CartesianGrid,
 } from "recharts";
-import { VitalStatus, vitalSnapshot } from "./VitalStatus";
+import { HomeCare, needsCare, VitalStatus, vitalSnapshot } from "./VitalStatus";
 import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
 
 // Read-only presentation data. Never add these rows to the patient profile.
@@ -1116,6 +1116,15 @@ export default function Manager() {
                 );
               })}
             </div>
+            <details className="carePanel">
+              <summary>
+                {t(
+                  "View reference ranges & home care",
+                  "सामान्य सीमाएँ और घर पर देखभाल देखें",
+                )}
+              </summary>
+              <HomeCare snapshot={vital} t={t} />
+            </details>
             <div className="columns">
               {demo ? (
                 <>
@@ -1513,6 +1522,13 @@ export default function Manager() {
                 </table>
               </div>
               <p>{reportEntry?.notes}</p>
+              {reportEntry && (
+                <HomeCare
+                  t={t}
+                  snapshot={vitalSnapshot([reportEntry], reportDate, "")}
+                  historical={reportDate !== day()}
+                />
+              )}
               <small>
                 {t(
                   "Calculated from available entries. A dash means no comparable value.",
@@ -1556,7 +1572,7 @@ export default function Manager() {
                     <ReportGuidance
                       t={t}
                       forecast={forecast}
-                      urgent={Boolean(reportEntry.urgent)}
+                      urgent={needsCare(reportEntry)}
                       worsening={
                         reportEntry.change === "Worse" ||
                         stats.some((item) => item.worse)
@@ -1710,6 +1726,21 @@ export default function Manager() {
                       );
                     })}
                     <p>{answer(2) || weeklySummary(week)}</p>
+                    {week.length > 0 && (
+                      <>
+                        <b>
+                          {t(
+                            "Latest check-in this week",
+                            "इस सप्ताह की अंतिम जाँच",
+                          )}
+                        </b>
+                        <HomeCare
+                          t={t}
+                          snapshot={vitalSnapshot(week, week[0].date, "")}
+                          historical={week[0].date !== day()}
+                        />
+                      </>
+                    )}
                   </div>
                   {week.length > 0 && (
                     <>
@@ -1723,7 +1754,7 @@ export default function Manager() {
                         <ReportGuidance
                           t={t}
                           forecast={forecast}
-                          urgent={Boolean(today?.urgent)}
+                          urgent={needsCare(week[0])}
                           worsening={
                             week.some(
                               (row) => row.change === "Worse" || row.urgent,
@@ -1788,6 +1819,11 @@ export default function Manager() {
                   <details key={row.date}>
                     <summary>{row.date}</summary>
                     {detail(row, false)}
+                    <HomeCare
+                      t={t}
+                      snapshot={vitalSnapshot([row], row.date, "")}
+                      historical
+                    />
                   </details>
                 ))}
                 <ReportNotice t={t} />
