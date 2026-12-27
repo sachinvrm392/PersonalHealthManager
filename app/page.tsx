@@ -7,6 +7,7 @@ import {
   type PendingReport,
 } from "./CheckInReports";
 import GuideContent from "./asthma-copd/GuideContent";
+import { ReviewPlan, overview, explain } from "./ReviewPlan";
 import ChangePassword from "./ChangePassword";
 import Landing from "./Landing";
 import {
@@ -593,7 +594,7 @@ export default function Manager() {
           t("Guest demo · Local example", "अतिथि डेमो · स्थानीय उदाहरण") +
           "\n" +
           (kind === 0
-            ? recordedSummary(current.rows, date)
+            ? overview(current.rows, date, t)
             : kind === 2
               ? weeklySummary(
                   current.rows.filter(
@@ -651,7 +652,7 @@ export default function Manager() {
           ? []
           : current.rows
               .filter((r) => r.date >= start && r.date <= date)
-              .map(({ role, reports, ...rest }) => rest);
+              .map(({ role, reports, doseLog, ...rest }) => rest);
       const token = (await db.auth.getSession()).data.session?.access_token;
       if (!token) {
         location.reload();
@@ -748,7 +749,8 @@ export default function Manager() {
     const existing: CheckInReport[] = form.reports || [];
     const hasReadings =
       fields.some(([key]) => form[key] && form[key] !== "Unsure") ||
-      form.urgent;
+      form.urgent ||
+      form.doseLog?.trim();
     if (
       !hasReadings &&
       !form.notes?.trim() &&
@@ -1109,7 +1111,7 @@ export default function Manager() {
                   onChange={(e) => setShareMeds(e.target.checked)}
                 />
                 {t(
-                  "Include my medication list in the PDF and shared copy",
+                  "Include my medication list and dose notes in the PDF and shared copy",
                   "PDF और साझा प्रति में मेरी दवाओं की सूची जोड़ें",
                 )}
               </label>
@@ -1688,6 +1690,19 @@ export default function Manager() {
                     ),
                   )}
               </div>
+              {step === 2 && (
+                <label>
+                  {t(
+                    "Medicine, dose and time taken (optional)",
+                    "दवा, ली गई खुराक और समय (वैकल्पिक)",
+                  )}
+                  <textarea
+                    maxLength={500}
+                    value={form.doseLog || ""}
+                    onChange={(e) => edit({ ...form, doseLog: e.target.value })}
+                  />
+                </label>
+              )}{" "}
               {step === 3 && (
                 <>
                   {guest && (
@@ -1733,6 +1748,7 @@ export default function Manager() {
               {step === 4 && (
                 <>
                   {detail(form, false)}
+                  <p>{form.doseLog}</p>
                   <ReportList
                     t={t}
                     reports={[...(form.reports || []), ...pendingReports]}
@@ -1851,6 +1867,16 @@ export default function Manager() {
               </div>
               <p>{reportEntry?.notes}</p>
               {reportEntry && (
+                <>
+                  <h3>{t("Understanding each reading", "हर माप को समझें")}</h3>
+                  {explain(rows, reportDate, t).map((line) => (
+                    <p className="doseDay" key={line}>
+                      {line}
+                    </p>
+                  ))}
+                </>
+              )}
+              {reportEntry && (
                 <HomeCare
                   t={t}
                   snapshot={vitalSnapshot([reportEntry], reportDate, "")}
@@ -1868,14 +1894,16 @@ export default function Manager() {
               <article className="accent" data-report-text>
                 <h3>
                   <Sparkles />
-                  {answer(0)
-                    ? menu[2]
-                    : t("Calculated comparison", "गणना से तुलना")}
+                  {guest
+                    ? t("Calculated summary", "गणना का सारांश")
+                    : answer(0)
+                      ? menu[2]
+                      : t("Calculated comparison", "गणना से तुलना")}
                 </h3>
                 <p>
                   {answer(0) ||
                     (reportEntry
-                      ? recordedSummary(rows, reportDate)
+                      ? overview(rows, reportDate, t)
                       : t(
                           "Complete today’s check-in first.",
                           "आज की जाँच पूरी करें।",
@@ -1885,11 +1913,24 @@ export default function Manager() {
                   disabled={busy || !reportEntry || !aiEnabled}
                   onClick={() => analyze(0, profile, reportDate)}
                 >
-                  {t("Generate daily AI summary", "दैनिक AI सारांश बनाएँ")}
+                  {guest
+                    ? t("Refresh local summary", "सारांश अपडेट करें")
+                    : t("Generate daily AI summary", "दैनिक AI सारांश बनाएँ")}
                 </button>
               </article>
               {reportEntry && (
                 <>
+                  <small>
+                    {guest
+                      ? t(
+                          "Guest summaries use check-in fields only. Sign in for OpenAI summaries.",
+                          "अतिथि सारांश जाँच के माप से बनते हैं। OpenAI के लिए लॉग इन करें।",
+                        )
+                      : t(
+                          "OpenAI uses up to eight days of check-ins and notes. Attachments and dose logs are excluded.",
+                          "OpenAI आठ दिन तक के माप और नोट देखता है। फ़ाइलें और खुराक शामिल नहीं हैं।",
+                        )}
+                  </small>
                   <ForecastPicker
                     t={t}
                     forecast={forecast}
@@ -1900,7 +1941,7 @@ export default function Manager() {
                     <ReportGuidance
                       t={t}
                       forecast={forecast}
-                      urgent={needsCare(reportEntry)}
+                      urgent={needsCare(reportEntry, true)}
                       worsening={
                         reportEntry.change === "Worse" ||
                         stats.some((item) => item.worse)
@@ -1908,6 +1949,13 @@ export default function Manager() {
                       canExercise={Boolean(profile.plan)}
                     />
                     {medicationList(true)}
+                    <ReviewPlan
+                      rows={rows}
+                      date={reportDate}
+                      t={t}
+                      share={shareMeds}
+                      setShare={setShareMeds}
+                    />
                     {guest && (
                       <strong>
                         {t(
@@ -2096,6 +2144,9 @@ export default function Manager() {
                         </div>
                       );
                     })}
+                    {week.length > 0 && (
+                      <p>{overview(rows, week[0].date, t)}</p>
+                    )}
                     <p>{answer(2) || weeklySummary(week)}</p>
                     {week.length > 0 && (
                       <>
@@ -2125,15 +2176,21 @@ export default function Manager() {
                         <ReportGuidance
                           t={t}
                           forecast={forecast}
-                          urgent={needsCare(week[0])}
+                          urgent={needsCare(week[0], true)}
                           worsening={
-                            week.some(
-                              (row) => row.change === "Worse" || row.urgent,
-                            ) || stats.some((item) => item.worse)
+                            week.some((row) => needsCare(row)) ||
+                            stats.some((item) => item.worse)
                           }
                           canExercise={Boolean(profile.plan)}
                         />
                         {medicationList(true)}
+                        <ReviewPlan
+                          rows={rows}
+                          date={day()}
+                          t={t}
+                          share={shareMeds}
+                          setShare={setShareMeds}
+                        />
                         {guest && (
                           <strong>
                             {t(

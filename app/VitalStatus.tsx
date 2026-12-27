@@ -172,10 +172,10 @@ function assess(snapshot: ReturnType<typeof vitalSnapshot>) {
     current?.change === "Worse";
   return { checks, emergency, prompt };
 }
-export function needsCare(row?: Reading) {
+export function needsCare(row?: Reading, emergencyOnly = false) {
   if (!row) return false;
   const { emergency, prompt } = assess(vitalSnapshot([row], row.date, ""));
-  return emergency || prompt;
+  return emergency || (!emergencyOnly && prompt);
 }
 export function HomeCare({
   snapshot,
