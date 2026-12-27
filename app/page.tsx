@@ -64,6 +64,87 @@ import {
 } from "./model";
 
 // Read-only presentation data. Never add these rows to the patient profile.
+const reviewSeconds = 55;
+function ReviewTimeline({
+  until,
+  guest,
+  hi,
+  files,
+}: {
+  until: number;
+  guest: boolean;
+  hi: boolean;
+  files: number;
+}) {
+  const [now, tick] = useState(() => performance.now());
+  useEffect(() => {
+    const timer = setInterval(() => tick(performance.now()), 200);
+    return () => clearInterval(timer);
+  }, []);
+  const remaining = Math.max(0, Math.ceil((until - now) / 1000));
+  const elapsed = reviewSeconds - remaining;
+  const stages = [
+    [
+      "Oxygen, pulse, temperature and blood pressure",
+      "ऑक्सीजन, नाड़ी, तापमान और रक्तचाप",
+    ],
+    [
+      "Cough, breathlessness and mucus changes",
+      "खाँसी, साँस फूलना और बलगम में बदलाव",
+    ],
+    [
+      "Medication, inhaler use and nebulizer notes",
+      "दवा, इनहेलर और नेबुलाइज़र के नोट",
+    ],
+    [
+      "Daily activity, exercise and muscle symptoms in notes",
+      "दैनिक गतिविधि, व्यायाम और मांसपेशियों के लक्षण",
+    ],
+    [
+      guest
+        ? "Lab, X-ray and CT reports · Example only, no files read"
+        : files
+          ? files + " written reports · Lab or imaging findings if provided"
+          : "No files included · Check-in history only",
+      guest
+        ? "लैब, एक्स-रे और सीटी · उदाहरण, फ़ाइलें नहीं पढ़ी गईं"
+        : files
+          ? files + " लिखित रिपोर्ट"
+          : "केवल जाँच इतिहास, कोई फ़ाइल नहीं",
+    ],
+    [
+      "Trends, precautions and questions for your clinician",
+      "रुझान, सावधानियाँ और डॉक्टर से सवाल",
+    ],
+  ];
+  const step = [9, 18, 27, 36, 46, Infinity].findIndex((end) => elapsed < end);
+  return (
+    <>
+      <span>
+        {hi ? "समीक्षा विषय" : "Review topics"} · {step + 1}/6
+      </span>
+      <div style={{ minHeight: "3em" }}>{stages[step][hi ? 1 : 0]}</div>
+      <progress
+        aria-label={hi ? "समय" : "Review time"}
+        max={reviewSeconds}
+        value={elapsed}
+      />
+      <small aria-live="off">
+        {remaining
+          ? remaining +
+            (hi ? " सेकंड शेष" : "s remaining") +
+            (guest
+              ? ""
+              : hi
+                ? " · AI में अधिक समय लग सकता है"
+                : " · AI may take longer")
+          : hi
+            ? "रिपोर्ट की प्रतीक्षा"
+            : "Waiting for report…"}
+      </small>
+    </>
+  );
+}
 function demoReadings() {
   const earlier = Array.from({ length: 40 }, (_, i) => {
     const change = Math.round(
@@ -281,7 +362,10 @@ export default function Manager() {
   useEffect(() => {
     document.documentElement.lang = hi ? "hi" : "en";
   }, [hi]);
-  const [reviewing, setReviewing] = useState(false);
+  const [reviewing, setReviewing] = useState<{
+    until: number;
+    files: number;
+  } | null>(null);
   if (checking)
     return (
       <div className="welcome" role="status">
@@ -605,14 +689,15 @@ export default function Manager() {
     loading(true);
     const selected = current.rows.find((r) => r.date === date);
     const timed = kind === 0 && selected && !needsCare(selected, true);
-    const deadline = performance.now() + 20000;
+    const deadline = performance.now() + reviewSeconds * 1000;
     const finishReview = async () => {
       if (timed)
         await new Promise((resolve) =>
           setTimeout(resolve, Math.max(0, deadline - performance.now())),
         );
     };
-    if (kind === 0) setReviewing(true);
+    if (kind === 0)
+      setReviewing({ until: timed ? deadline : 0, files: attached.length });
     try {
       if (guest) {
         const result =
@@ -778,7 +863,7 @@ export default function Manager() {
       );
     } finally {
       setAiTask(null);
-      setReviewing(false);
+      setReviewing(null);
       loading(false);
     }
   }
@@ -2035,21 +2120,13 @@ export default function Manager() {
                             "AI रिपोर्ट तैयार हो रही है",
                           )}
                     </strong>
-                    <span>
-                      {t(
-                        "Vital signs · Symptoms · Daily activity",
-                        "माप · लक्षण · दैनिक गतिविधि",
-                      )}
-                    </span>
-                    <progress
-                      aria-label={t("Preparing summary", "सारांश बन रहा है")}
-                    />
-                    <small>
-                      {t(
-                        "Allow at least 20 seconds. Your summary will appear here.",
-                        "कम से कम 20 सेकंड प्रतीक्षा करें। सारांश यहाँ दिखेगा।",
-                      )}
-                    </small>
+                    {reviewing.until ? (
+                      <ReviewTimeline {...reviewing} guest={guest} hi={hi} />
+                    ) : (
+                      <progress
+                        aria-label={t("Preparing summary", "सारांश बन रहा है")}
+                      />
+                    )}
                   </div>
                 ) : (
                   <>
