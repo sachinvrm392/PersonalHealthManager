@@ -188,7 +188,7 @@ export default function Manager() {
       count([0, 1, 2, 3].map(sampleUsage));
       setUser({ id: "guest", email: "Guest · Fictional patient" });
       setProfile({
-        name: "Guest for Hackathon Reviewer",
+        name: "Guest",
         role: "Patient",
         age: 62,
         ai: true,
