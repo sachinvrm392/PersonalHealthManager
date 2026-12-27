@@ -1,3 +1,11 @@
+import { useState, useId } from "react";
+import {
+  ChevronDown,
+  FlaskConical,
+  ScanLine,
+  Wind,
+  Activity,
+} from "lucide-react";
 import { fields, comparison, hindi } from "./model";
 type T = (a: string, b: string) => string;
 type Row = { date: string; [key: string]: any };
@@ -176,6 +184,114 @@ export function ReviewPlan({
           </div>
         );
       })}
+      <TestGuide key={date} t={t} />
+      <a
+        href="https://www.nice.org.uk/guidance/ng115/chapter/Recommendations"
+        className="report-controls"
+      >
+        NICE · COPD NG115
+      </a>
+    </div>
+  );
+}
+
+function TestGuide({ t }: { t: T }) {
+  const id = useId();
+  const [open, setOpen] = useState<number[]>([]);
+  const tests = [
+    {
+      icon: FlaskConical,
+      name: t("Complete blood count (CBC)", "खून की जाँच (CBC)"),
+      place: t("Pathology lab", "पैथोलॉजी लैब"),
+      why: t(
+        "Checks for anaemia or a high red blood cell count.",
+        "खून की कमी या लाल रक्त कोशिकाओं की अधिक संख्या की जाँच।",
+      ),
+      what: t(
+        "A technician draws blood from your arm.",
+        "बाँह से खून का नमूना लिया जाता है।",
+      ),
+      ask: t(
+        "If other blood tests are booked too, ask whether you need to fast.",
+        "साथ में अन्य जाँचें हों तो पूछें कि खाली पेट आना है या नहीं।",
+      ),
+      url: "https://medlineplus.gov/lab-tests/complete-blood-count-cbc/",
+    },
+    {
+      icon: FlaskConical,
+      name: t("Sputum culture", "बलगम कल्चर"),
+      place: t("Microbiology lab", "माइक्रोबायोलॉजी लैब"),
+      why: t(
+        "Looks for germs when a chest infection persists or returns.",
+        "बार-बार या लंबे संक्रमण में कीटाणुओं की पहचान।",
+      ),
+      what: t(
+        "The lab needs mucus coughed up from your chest, not saliva.",
+        "छाती से खाँसकर निकला बलगम चाहिए, लार नहीं।",
+      ),
+      ask: t(
+        "Get the lab’s sample cup and ask when and where to collect and deliver the sample.",
+        "लैब से डिब्बा लें। नमूना कब और कहाँ लेना और देना है, पूछें।",
+      ),
+      url: "https://medlineplus.gov/lab-tests/sputum-culture/",
+    },
+    {
+      icon: ScanLine,
+      name: t("Chest X-ray", "छाती का एक्स-रे"),
+      place: t("Radiology department", "रेडियोलॉजी विभाग"),
+      why: t(
+        "Helps check for other causes of breathing symptoms.",
+        "साँस की परेशानी के अन्य कारण देखने में मदद।",
+      ),
+      what: t(
+        "A technician positions you for chest images and may ask you to briefly hold your breath.",
+        "तकनीशियन छाती की तस्वीर लेते समय थोड़ी देर साँस रोकने को कह सकते हैं।",
+      ),
+      ask: t(
+        "Bring prior chest images if available. Tell the team before imaging if pregnancy is possible.",
+        "पुराने एक्स-रे हों तो लाएँ। गर्भावस्था की संभावना हो तो पहले बताएँ।",
+      ),
+      url: "https://www.radiologyinfo.org/en/info/chestrad",
+    },
+    {
+      icon: Wind,
+      name: t("Spirometry (PFT)", "स्पाइरोमेट्री (PFT)"),
+      place: t("Lung function lab", "फेफड़ों की जाँच केंद्र"),
+      why: t(
+        "Measures how much and how quickly you can breathe out.",
+        "आप कितनी हवा कितनी तेजी से छोड़ सकते हैं, यह मापता है।",
+      ),
+      what: t(
+        "You blow into a mouthpiece several times with coaching.",
+        "कर्मचारी के निर्देश पर कई बार माउथपीस में फूँकते हैं।",
+      ),
+      ask: t(
+        "Ask which inhalers to use on test day. Only pause one if your care team instructs you to.",
+        "जाँच के दिन कौन सा इनहेलर लें, पूछें। डॉक्टर के कहने पर ही रोकें।",
+      ),
+      url: "https://www.nhs.uk/tests-and-treatments/spirometry/",
+    },
+    {
+      icon: Activity,
+      name: t("Arterial blood gas (ABG)", "धमनी रक्त गैस (ABG)"),
+      place: t("Hospital respiratory team", "अस्पताल का श्वसन विभाग"),
+      why: t(
+        "Checks blood oxygen and carbon dioxide when your clinician needs more detail.",
+        "खून में ऑक्सीजन और कार्बन डाइऑक्साइड का स्तर मापता है।",
+      ),
+      what: t(
+        "A trained clinician takes an arterial blood sample.",
+        "प्रशिक्षित स्वास्थ्यकर्मी धमनी से खून लेते हैं।",
+      ),
+      ask: t(
+        "Ask your clinician where and how soon to go. Tell the team if you use oxygen.",
+        "डॉक्टर से पूछें कहाँ और कब जाएँ। ऑक्सीजन लेते हैं तो बताएँ।",
+      ),
+      url: "https://www.nice.org.uk/guidance/ng115/chapter/Recommendations",
+    },
+  ];
+  return (
+    <section className="testGuide">
       <h3>
         {t(
           "Tests to discuss with your clinician",
@@ -184,48 +300,72 @@ export function ReviewPlan({
       </h3>
       <p>
         {t(
-          "Ask which results are already on file. These are not weekly test orders.",
-          "पहले से हुई जाँचें डॉक्टर को दिखाएँ। ये साप्ताहिक जाँच के आदेश नहीं हैं।",
+          "This guide is not a test order. Show your doctor any recent results and ask which tests you need and when.",
+          "यह जाँच का आदेश नहीं है। डॉक्टर को पुरानी रिपोर्ट दिखाएँ और पूछें कौन सी जाँच कब करानी है।",
         )}
       </p>
-      <ul>
-        <li>
-          {t(
-            "Complete blood count (CBC) · checks for anaemia or excess red blood cells.",
-            "सीबीसी · खून की कमी या लाल रक्त कोशिकाओं की अधिकता।",
-          )}
-        </li>
-        <li>
-          {t(
-            "Spirometry (PFT) · checks airflow and helps confirm COPD.",
-            "स्पाइरोमेट्री · वायु प्रवाह और सीओपीडी की पुष्टि।",
-          )}
-        </li>
-        <li>
-          {t(
-            "Chest X-ray · helps assess other causes of breathing symptoms.",
-            "छाती का एक्स-रे · साँस की समस्या के अन्य कारण।",
-          )}
-        </li>
-        <li>
-          {t(
-            "Sputum culture · ask about this for persistent or recurrent infection.",
-            "बलगम कल्चर · बार-बार या लगातार संक्रमण में चर्चा करें।",
-          )}
-        </li>
-        <li>
-          {t(
-            "Arterial blood gas · ask if repeated low oxygen readings need further assessment.",
-            "धमनी रक्त गैस · बार-बार कम ऑक्सीजन पर डॉक्टर से पूछें।",
-          )}
-        </li>
-      </ul>
-      <a
-        href="https://www.nice.org.uk/guidance/ng115/chapter/Recommendations"
+      <button
+        type="button"
         className="report-controls"
+        onClick={() =>
+          setOpen(open.length === tests.length ? [] : tests.map((_, i) => i))
+        }
       >
-        NICE · COPD NG115
-      </a>
-    </div>
+        {open.length === tests.length
+          ? t("Collapse all", "सभी बंद करें")
+          : t("Show all details", "सभी विवरण दिखाएँ")}
+      </button>
+      {tests.map(({ name, place, why, what, ask, icon: Icon, url }, i) => {
+        const active = open.includes(i);
+        return (
+          <div className="testBox" key={i}>
+            <button
+              type="button"
+              className="report-controls"
+              aria-expanded={active}
+              aria-controls={id + i}
+              onClick={() =>
+                setOpen(active ? open.filter((n) => n !== i) : [...open, i])
+              }
+            >
+              <Icon aria-hidden />
+              <span>
+                {name}
+                <small>{place}</small>
+              </span>
+              <ChevronDown aria-hidden />
+            </button>
+            <div
+              id={id + i}
+              className={active ? "testBody" : "testBody folded"}
+            >
+              <b className="testPrint">
+                {name} · {place}
+              </b>
+              {[
+                [t("Why", "क्यों"), why],
+                [t("What happens", "क्या होता है"), what],
+                [t("Before you go", "जाने से पहले"), ask],
+              ].map(([label, text]) => (
+                <p key={label}>
+                  <strong>{label}</strong> · {text}
+                </p>
+              ))}
+              <a className="report-controls" href={url}>
+                {t("Patient information", "अधिक जानकारी")} ·{" "}
+                {new URL(url).hostname}
+              </a>
+            </div>
+          </div>
+        );
+      })}
+      <p>
+        <b>{t("After the test", "जाँच के बाद")}</b> ·{" "}
+        {t(
+          "Ask when the result will be ready and who will review it. Add a copy in Daily check-in → Reports.",
+          "रिपोर्ट कब मिलेगी और कौन देखेगा, पूछें। दैनिक जाँच → रिपोर्ट में जोड़ें।",
+        )}
+      </p>
+    </section>
   );
 }
