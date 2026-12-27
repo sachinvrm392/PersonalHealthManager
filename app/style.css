@@ -748,3 +748,5 @@ aside .guideLink {padding:10px;font-size:14px}
 @keyframes reviewOrbit{to{transform:rotateZ(var(--axis,0deg)) rotateX(62deg) rotateZ(360deg)}}
 @keyframes reviewBreath{50%{transform:scale(1.12)}}
 @media(prefers-reduced-motion:reduce){.lungReview i,.lungReview img{animation:none}.lungReview progress{display:none}}
+
+.rxLine{padding:10px 0;border-bottom:1px solid #829da655;overflow-wrap:anywhere;break-inside:avoid}

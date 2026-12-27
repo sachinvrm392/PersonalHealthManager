@@ -101,6 +101,7 @@ export function Upcoming({
   exportable: boolean;
 }) {
   const dates = Array.from({ length: 7 }, (_, i) => day(-i - 1));
+  if (!items.length) return null;
   return (
     <div className="medicationList upcoming">
       <h3>{t("Next 7 days · Starting tomorrow", "अगले 7 दिन · कल से")}</h3>
