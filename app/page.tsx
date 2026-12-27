@@ -283,12 +283,13 @@ export default function Manager() {
   }
   const answer = (k) =>
     profile.answers[(k === 0 && screen === 2 ? reportDate : day()) + hi + k];
-  const historyDays = demo ? demoDays : range;
+  const dashboardChart = screen === 0 && !demo;
+  const historyDays = dashboardChart ? 7 : demo ? demoDays : range;
   const selectedOffset = Math.min(offset, historyDays - 1);
   const selectedDate = day(selectedOffset);
-  const metricKey = fields[metric][0];
+  const metricKey = fields[dashboardChart ? 5 : metric][0];
   const historyPoints =
-    screen === 3
+    dashboardChart || screen === 3
       ? Array.from({ length: historyDays }, (_, i) => {
           const date = day(i);
           const row = dashboardRows.find((r) => r.date === date);
@@ -305,6 +306,31 @@ export default function Manager() {
     (r) => !r.sample && r[metricKey],
   ).length;
   const mixed = !demo && fillGaps && actualCount < historyDays;
+  const sampleControls = (
+    <>
+      {!demo && actualCount < historyDays && (
+        <label>
+          <input
+            type="checkbox"
+            checked={fillGaps}
+            onChange={(e) => setFillGaps(e.target.checked)}
+          />
+          {t(
+            "Show fictional samples for missing dates",
+            "खाली तारीखों के लिए काल्पनिक माप दिखाएँ",
+          )}
+        </label>
+      )}
+      {mixed && (
+        <div className="notice">
+          {t(
+            "Illustration only · ◆ Fictional samples · ○ Your readings. Samples are excluded from reports and AI.",
+            "केवल उदाहरण · ◆ काल्पनिक माप · ○ आपके माप। रिपोर्ट और AI में काल्पनिक माप शामिल नहीं हैं।",
+          )}
+        </div>
+      )}
+    </>
+  );
   const visible = dashboardRows.filter((r) => r.date >= day(historyDays - 1));
   function go(n) {
     setNavOpen(false);
@@ -889,9 +915,11 @@ export default function Manager() {
             fill={"url(#tint" + index + ")"}
             stroke="#00877e"
             strokeWidth={3}
-            strokeDasharray={screen === 3 && mixed ? "5 4" : undefined}
+            strokeDasharray={
+              source === historyPoints && mixed ? "5 4" : undefined
+            }
             dot={
-              screen === 3
+              source === historyPoints
                 ? (props: any) => {
                     const { cx, cy, payload } = props;
                     if (payload.value == null) return <g key={payload.date} />;
@@ -1393,7 +1421,8 @@ export default function Manager() {
                       <h3>{t("Breathlessness", "साँस फूलना")}</h3>
                       <small>{t("Last 7 days", "पिछले 7 दिन")}</small>
                     </div>
-                    {chart(5)}
+                    {sampleControls}
+                    {chart(5, 7, historyPoints)}
                     <button onClick={() => go(3)}>
                       {menu[3]} <ArrowRight />
                     </button>
@@ -1851,27 +1880,7 @@ export default function Manager() {
                   ))}
                 </div>
               </div>
-              {!demo && actualCount < historyDays && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={fillGaps}
-                    onChange={(e) => setFillGaps(e.target.checked)}
-                  />
-                  {t(
-                    "Show fictional samples for missing dates",
-                    "खाली तारीखों के लिए काल्पनिक माप दिखाएँ",
-                  )}
-                </label>
-              )}
-              {mixed && (
-                <div className="notice">
-                  {t(
-                    "Illustration only · ◆ Fictional samples · ○ Your readings. Samples are excluded from reports and AI.",
-                    "केवल उदाहरण · ◆ काल्पनिक माप · ○ आपके माप। रिपोर्ट और AI में काल्पनिक माप शामिल नहीं हैं।",
-                  )}
-                </div>
-              )}
+              {sampleControls}
               {chart(metric, historyDays, historyPoints)}
               <div className="row">
                 <strong aria-live="polite">
