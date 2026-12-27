@@ -8,6 +8,7 @@ import {
 } from "./CheckInReports";
 import GuideContent from "./asthma-copd/GuideContent";
 import { ReviewPlan, overview, explain } from "./ReviewPlan";
+import { PrescriptionEditor, Upcoming } from "./Upcoming";
 import ChangePassword from "./ChangePassword";
 import Landing from "./Landing";
 import {
@@ -1111,7 +1112,7 @@ export default function Manager() {
                   onChange={(e) => setShareMeds(e.target.checked)}
                 />
                 {t(
-                  "Include my medication list and dose notes in the PDF and shared copy",
+                  "Include my medication list, schedule and dose notes in the PDF and shared copy",
                   "PDF और साझा प्रति में मेरी दवाओं की सूची जोड़ें",
                 )}
               </label>
@@ -1120,7 +1121,7 @@ export default function Manager() {
         ) : (
           <p>
             {t(
-              "No medicines listed. Ask your clinician for a written medication plan.",
+              "No medication notes entered. Use your clinician’s written plan.",
               "दवाएँ दर्ज नहीं हैं। डॉक्टर से दवाओं की लिखित योजना लें।",
             )}
           </p>
@@ -1131,6 +1132,15 @@ export default function Manager() {
             "यह रिपोर्ट दवा का पर्चा नहीं है। बदलाव से पहले डॉक्टर या फार्मासिस्ट से पर्चा जाँचें। पूछें कि कौन सा इनहेलर रोज़ के लिए और कौन सा अचानक लक्षणों के लिए है।",
           )}
         </p>
+        {!demo && (screen===0 || (exportable && screen!==4)) && (
+          <Upcoming
+            t={t}
+            items={profile.prescribedSchedule}
+            share={shareMeds}
+            setShare={setShareMeds}
+            exportable={exportable}
+          />
+        )}
         {!demo && (
           <button className="report-controls" onClick={() => go(6)}>
             {t("Update medications in Profile", "प्रोफ़ाइल में दवाएँ अपडेट करें")} →
@@ -2551,6 +2561,9 @@ export default function Manager() {
                 const saved = await persist({
                   ...profile,
                   ...values,
+                  prescribedSchedule: JSON.parse(
+                    String(values.prescribedSchedule),
+                  ),
                   consent: true,
                   ai: !!values.ai,
                   lang: hi,
@@ -2616,6 +2629,7 @@ export default function Manager() {
                 <input type="checkbox" name="ai" defaultChecked={profile.ai} />
                 {privacy}
               </label>
+              <PrescriptionEditor t={t} items={profile.prescribedSchedule} />
               <button className="primary">{t("Save profile", "सहेजें")}</button>
             </form>
             <article>
