@@ -47,7 +47,17 @@ import {
 } from "recharts";
 import { Brand, ThemeSwitch } from "./Brand";
 import { HomeCare, needsCare, VitalStatus, vitalSnapshot } from "./VitalStatus";
-import { db, day, comparison, fields, severity, hindi, ledger } from "./model";
+import {
+  fahrenheit,
+  displayValue,
+  db,
+  day,
+  comparison,
+  fields,
+  severity,
+  hindi,
+  ledger,
+} from "./model";
 
 // Read-only presentation data. Never add these rows to the patient profile.
 function demoReadings() {
@@ -354,7 +364,7 @@ export default function Manager() {
             ([key, en, local, unit]) =>
               t(en, local) +
               " · " +
-              translate(today[key]) +
+              translate(displayValue(key, today[key])) +
               (typeof unit === "string" ? " " + unit : ""),
           ),
       ].join("\n");
@@ -394,7 +404,7 @@ export default function Manager() {
       const show = (r) =>
         r.date.slice(5) +
         " · " +
-        translate(r[key]) +
+        translate(displayValue(key, r[key])) +
         (typeof unit === "string" ? " " + unit : "");
       const first = show(recorded[0]);
       const last = recorded.length > 1 ? " → " + show(recorded.at(-1)) : "";
@@ -812,7 +822,8 @@ export default function Manager() {
             <div key={k}>
               {t(a, b)}{" "}
               <b>
-                {translate(row[k])} {typeof u === "string" ? u : ""}
+                {translate(displayValue(k, row[k]))}{" "}
+                {typeof u === "string" ? u : ""}
               </b>
             </div>
           ))}
@@ -958,6 +969,15 @@ export default function Manager() {
             </button>
           );
         })}
+        <a
+          className="guideLink"
+          href="/asthma-copd"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <BookOpen />
+          {t("Asthma & COPD", "अस्थमा और सीओपीडी")} ↗
+        </a>
         <div className="bottom">
           <button onClick={() => go(7)}>{profile.name || user.email}</button>
           <a href="tel:112">
@@ -1174,7 +1194,7 @@ export default function Manager() {
                           ? (vital.sources[3]?.sys ?? "—") +
                             "/" +
                             (vital.sources[4]?.dia ?? "—")
-                          : r[k]
+                          : displayValue(k, r[k])
                         : "—"}{" "}
                       <small>{u}</small>
                     </h2>
@@ -1396,13 +1416,29 @@ export default function Manager() {
                         {t(a, b)} ({u})
                         <input
                           type="number"
-                          min={["minutes", "uses"].includes(k) ? 0 : 1}
+                          min={
+                            k === "temp"
+                              ? 40
+                              : ["minutes", "uses"].includes(k)
+                                ? 0
+                                : 1
+                          }
                           max={max}
                           step={k === "temp" ? 0.1 : 1}
                           placeholder="—"
-                          value={form[k] || ""}
+                          value={displayValue(k, form[k]) || ""}
                           onChange={(e) =>
-                            edit({ ...form, [k]: e.target.value })
+                            edit({
+                              ...form,
+                              [k]:
+                                k === "temp" && e.target.value
+                                  ? String(
+                                      +((+e.target.value - 32) / 1.8).toFixed(
+                                        5,
+                                      ),
+                                    )
+                                  : e.target.value,
+                            })
                           }
                         />
                       </label>
@@ -1578,7 +1614,10 @@ export default function Manager() {
                   <tbody>
                     {stats.map((x, i) => (
                       <tr key={i} className={x.worse ? "warn" : ""}>
-                        <td>{t(fields[i][1], fields[i][2])}</td>
+                        <td>
+                          {t(fields[i][1], fields[i][2])}
+                          {i === 2 ? " (°F)" : ""}
+                        </td>
                         <td>{translate(x.yesterday) || "—"}</td>
                         <td>{translate(x.current) || "—"}</td>
                         <td>
@@ -1776,10 +1815,11 @@ export default function Manager() {
                     {fields.slice(0, 5).map(([k, a, b]) => {
                       const readings = week
                         .filter((r) => r[k])
-                        .map((r) => +r[k]);
+                        .map((r) => +displayValue(k, r[k]));
                       return (
                         <div className="row" key={k}>
-                          {t(a, b)}{" "}
+                          {t(a, b)}
+                          {k === "temp" ? " (°F)" : ""}{" "}
                           <b>
                             {readings.length
                               ? Math.min(...readings) +
@@ -1878,7 +1918,8 @@ export default function Manager() {
                 {item.forecast && (
                   <p>
                     {item.forecast.place} · {item.forecast.date} ·{" "}
-                    {item.forecast.low}–{item.forecast.high} °C
+                    {fahrenheit(item.forecast.low)}–
+                    {fahrenheit(item.forecast.high)} °F
                   </p>
                 )}
                 {item.readings?.map((row) => (

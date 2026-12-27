@@ -688,3 +688,15 @@ header details {
  .cards article {padding:9px}
  .cards h2 {font-size:19px}
 }
+
+aside .guideLink {padding:10px;font-size:14px}
+@media(max-width:960px){aside:not(.expanded) .guideLink{display:none}}
+.lessonTabs,.airways {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.course progress {width:100%;height:9px;accent-color:teal;margin:20px 0}
+.airways figure {text-align:center;background:#e7f5f6;color:#12364c;border-radius:16px;padding:10px;font-weight:600}
+.airways svg {width:100%;height:auto;max-width:220px}
+.course .row {margin-top:16px}
+.guide iframe,.videoCover {width:100%;aspect-ratio:16/9;border-radius:16px}
+.guide .videoCover {background:linear-gradient(135deg,#073754,#00685f);color:white;font-size:18px}
+#practice button,.lessonTabs button {border:1px solid #83babb;width:100%;margin-top:6px}
+@media(max-width:450px){.lessonTabs{grid-template-columns:1fr}}

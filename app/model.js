@@ -9,12 +9,16 @@ export const db =
     : null;
 export const day = (n = 0) =>
   new Date(Date.now() + 19800000 - n * 86400000).toISOString().slice(0, 10);
+export const fahrenheit = (c) =>
+  c == null || c === "" ? c : +(Number(c) * 1.8 + 32).toFixed(1);
+export const displayValue = (key, value) =>
+  key === "temp" ? fahrenheit(value) : value;
 export const severity = ["None", "Mild", "Moderate", "Severe", "Unsure"];
 /** @type {Array<[string,string,string,string|string[],number?]>} */
 export const fields = [
   ["oxygen", "Oxygen saturation", "ऑक्सीजन", "%", 100],
   ["pulse", "Heart rate", "नाड़ी", "bpm", 300],
-  ["temp", "Temperature", "तापमान", "°C", 50],
+  ["temp", "Temperature", "तापमान", "°F", 122],
   ["sys", "Systolic BP", "सिस्टोलिक", "mmHg", 350],
   ["dia", "Diastolic BP", "डायस्टोलिक", "mmHg", 250],
   ["breath", "Breathlessness", "साँस फूलना", severity],
@@ -76,11 +80,17 @@ export function comparison(rows, date = day()) {
   const dateBefore = (days) =>
     new Date(Date.parse(date) - days * 86400000).toISOString().slice(0, 10);
   return fields.map(([key, label, , unit]) => {
-    const current = rows.find((r) => r.date === date)?.[key] || null;
-    const yesterday = rows.find((r) => r.date === dateBefore(1))?.[key] || null;
+    const current = displayValue(
+      key,
+      rows.find((r) => r.date === date)?.[key] || null,
+    );
+    const yesterday = displayValue(
+      key,
+      rows.find((r) => r.date === dateBefore(1))?.[key] || null,
+    );
     const prior = rows
       .filter((r) => r.date < date && r.date >= dateBefore(7) && r[key])
-      .map((r) => r[key]);
+      .map((r) => displayValue(key, r[key]));
     const numeric = typeof unit === "string";
     const average =
       numeric && prior.length

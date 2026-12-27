@@ -1,3 +1,4 @@
+import { fahrenheit } from "./model";
 import { useState } from "react";
 
 export type Forecast = {
@@ -290,8 +291,8 @@ export function ReportGuidance({
             )}
           </h3>
           <p>
-            {forecast.place} · {forecast.date} · {forecast.low}–{forecast.high}{" "}
-            °C
+            {forecast.place} · {forecast.date} · {fahrenheit(forecast.low)}–
+            {fahrenheit(forecast.high)} °F
             {forecast.rain !== null &&
               " · " +
                 t("Chance of precipitation", "बारिश की संभावना") +

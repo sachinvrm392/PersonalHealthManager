@@ -1,3 +1,4 @@
+import { fahrenheit } from "./model";
 type Reading = { date: string; [key: string]: any };
 type Translate = (en: string, hi: string) => string;
 
@@ -135,7 +136,7 @@ export function VitalStatus({
 const ranges = [
   ["oxygen", "Oxygen saturation", "ऑक्सीजन", 95, 100, "%"],
   ["pulse", "Resting heart rate", "आराम की नाड़ी", 60, 100, "bpm"],
-  ["temp", "Temperature", "तापमान", 36.5, 37.3, "°C"],
+  ["temp", "Temperature", "तापमान", 97.7, 99.1, "°F"],
   ["sys", "Systolic BP", "ऊपरी रक्तचाप", 90, 119, "mmHg"],
   ["dia", "Diastolic BP", "निचला रक्तचाप", 60, 79, "mmHg"],
 ] as const;
@@ -144,7 +145,10 @@ function assess(snapshot: ReturnType<typeof vitalSnapshot>) {
   const { sources, current } = snapshot;
   const checks = ranges.map(([key, en, hi, min, max, unit], i) => {
     const source = sources[i],
-      value = Number(source?.[key]);
+      value =
+        key === "temp"
+          ? fahrenheit(Number(source?.[key]))
+          : Number(source?.[key]);
     return {
       en,
       hi,
@@ -163,7 +167,7 @@ function assess(snapshot: ReturnType<typeof vitalSnapshot>) {
     };
   });
   const [o, , c, s, d] = checks.map((x) => x.value);
-  const emergency = !!current?.urgent || o <= 88 || c < 35;
+  const emergency = !!current?.urgent || o <= 88 || c < 95;
   const prompt =
     o <= 92 ||
     s >= 180 ||
@@ -277,8 +281,8 @@ export function HomeCare({
             {abnormal(2) && (
               <li>
                 {t(
-                  "Repeat with a digital thermometer as directed. Rest and contact your clinician if fever develops (38°C or more) or the reading stays unusual.",
-                  "निर्देशानुसार डिजिटल थर्मामीटर से दोबारा जाँचें। आराम करें। 38°C या अधिक बुखार या लगातार असामान्य माप पर डॉक्टर से संपर्क करें।",
+                  "Repeat with a digital thermometer as directed. Rest and contact your clinician if fever develops (100.4°F or more) or the reading stays unusual.",
+                  "निर्देशानुसार डिजिटल थर्मामीटर से दोबारा जाँचें। आराम करें। 100.4°F या अधिक बुखार या लगातार असामान्य माप पर डॉक्टर से संपर्क करें।",
                 )}
               </li>
             )}

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Brand, ThemeSwitch } from "../Brand";
 import { Globe, ArrowLeft, Wind, Activity } from "lucide-react";
 import "../welcome.css";
+import { Program } from "./Program";
 
 export default function Guide() {
   const [hi, setHi] = useState(false);
@@ -97,6 +98,7 @@ export default function Guide() {
             "दोनों के लक्षण मिलते-जुलते हो सकते हैं। कारण जानने के लिए डॉक्टर स्पाइरोमेट्री नाम की साँस की जाँच कर सकते हैं।",
           )}
         </article>
+        <Program t={t} />
       </main>
     </div>
   );
